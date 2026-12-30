@@ -47,3 +47,19 @@ This file records each choice that the plan does not cover.
 - The guard reads a name as PostgreSQL does: a name without quotes becomes lowercase.
 - A CTE name is valid only inside its own query. A CTE in a subquery cannot hide a real table elsewhere.
 - The gateway runs the text that the agent sent, not a new text from the parser. If the parser and PostgreSQL read a query differently, the database rules still apply.
+
+## Phase 7: mutation check
+
+We made the generated SQL weaker, one change at a time, and ran all 134 tests.
+
+| Change | Result | Test that failed |
+|---|---|---|
+| Grant `set_config` to `PUBLIC` | 1 failed, 133 passed | `test_agent_cannot_change_its_scope` |
+| `GRANT ... WITH INHERIT TRUE` | 1 failed, 133 passed | `test_gateway_login_reads_nothing_after_reset_role` |
+
+With the correct SQL again, 134 tests passed.
+
+Notes:
+
+- The server-side cursor accepts one query only. Without it, `SELECT 1; RESET ROLE` could leave the agent role, and the `gateway` login can call `set_config`. `test_the_cursor_takes_one_query_only` checks this layer.
+- Role membership belongs to the whole server, not to one database. Run `scoped-analyst migrate` again after a test of weaker SQL.
