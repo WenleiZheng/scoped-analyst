@@ -112,7 +112,7 @@ def test_no_datasets_is_rejected(tmp_path):
 
 
 def test_committed_manifests_follow_the_role_table():
-    """The roles, scopes and hidden columns in PLAN.md."""
+    """The roles, scopes and hidden columns of the demo."""
     project = load_project(ROOT)
     assert {role.name: role.scope for role in project.roles} == {
         "admin": "org", "accountant": "org", "manager": "team", "employee": "self",

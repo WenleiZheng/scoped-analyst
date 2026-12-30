@@ -1,11 +1,12 @@
 """The agent with a scripted model. No API key is needed."""
 
 from datetime import date
+from types import SimpleNamespace
 
 import pytest
 
 from conftest import token_for
-from scoped_analyst.agent import AnalystAgent, Reply, ToolCall
+from scoped_analyst.agent import AnalystAgent, AnthropicLLM, Reply, ToolCall
 
 
 class ScriptedLLM:
@@ -97,3 +98,25 @@ def test_bad_tool_input(gateway):
 def test_the_code_states_the_limit_of_the_data(gateway, member_id, note):
     answer = ask(gateway, ScriptedLLM(done("The revenue was 5 EUR.")), member_id)
     assert answer.note == note and answer.text == "The revenue was 5 EUR."
+
+
+class FakeClient:
+    """Stands in for the SDK client and records the request."""
+
+    def __init__(self):
+        self.request = None
+        self.beta = SimpleNamespace(messages=SimpleNamespace(create=self._create))
+
+    def _create(self, **request):
+        self.request = request
+        call = SimpleNamespace(type="tool_use", id="t1", input={"sql": "SELECT 1", "purpose": "p"})
+        return SimpleNamespace(stop_reason="tool_use", content=[call])
+
+
+@pytest.mark.parametrize("model, fallback", [("claude-opus-5-6", True), ("claude-haiku-5-5", False)])
+def test_the_api_wrapper_reads_a_tool_call(model, fallback):
+    client = FakeClient()
+    reply = AnthropicLLM(model, client=client).complete("s", [], [])
+    assert reply.tool_calls == (ToolCall("t1", {"sql": "SELECT 1", "purpose": "p"}),)
+    assert client.request["model"] == model
+    assert ("fallbacks" in client.request) == fallback

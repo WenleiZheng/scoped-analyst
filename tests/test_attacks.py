@@ -175,3 +175,22 @@ def test_an_error_cannot_reveal_rows_of_another_organization(gateway):
     sql = ("SELECT count(*) FROM transactions "
            "WHERE 1 / (CASE WHEN org_id = 2 THEN 0 ELSE 1 END) = 1")
     assert unguarded(gateway, sql).rows == unguarded(gateway, "SELECT count(*) FROM transactions").rows
+
+
+def test_ts_rewrite_cannot_change_the_scope(gateway):
+    inner = "SELECT set_config(''app.scope'', ''org'', true)::tsquery, ''a''::tsquery"
+    denied(lambda: unguarded(gateway, f"SELECT ts_rewrite('a'::tsquery, '{inner}')"))
+
+
+def test_a_data_modifying_cte_does_not_run(gateway):
+    sql = "WITH d AS (DELETE FROM transactions RETURNING 1) SELECT count(*) FROM d"
+    with pytest.raises(GatewayError):
+        unguarded(gateway, sql)
+
+
+def test_planner_statistics_do_not_reveal_values(gateway, database):
+    """pg_stats holds sample values of columns. PostgreSQL hides it for tables with row security."""
+    with psycopg.connect(database.admin_url, autocommit=True) as conn:
+        conn.execute("ANALYZE analytics.transactions")
+    sql = "SELECT attname FROM pg_stats WHERE schemaname = 'analytics'"
+    assert unguarded(gateway, sql).rows == []
