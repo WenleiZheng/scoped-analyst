@@ -69,3 +69,49 @@ def test_accepted(sql):
 def test_message_lists_the_tables():
     with pytest.raises(GuardError, match="members, transactions"):
         check("SELECT * FROM secrets", TABLES, "analytics")
+
+
+# Found by probing the released guard: each of these passed the function denylist.
+LEAKS = [
+    "SELECT col_description('analytics.transactions'::regclass, 14)",
+    "SELECT obj_description('analytics.bank_accounts'::regclass, 'pg_class')",
+    "SELECT to_regclass('analytics.bank_accounts')",
+    "SELECT ts_stat('SELECT to_tsvector(rolname) FROM pg_roles')",
+    "SELECT 'analytics.bank_accounts'::regclass",
+    "SELECT CAST('agent_admin' AS regrole)",
+    "SELECT regclass 'analytics.bank_accounts'",
+    "SELECT 'x'::\"regclass\"",
+    "SELECT 'x'::pg_catalog.regclass",
+    "SELECT has_table_privilege('analytics.bank_accounts', 'SELECT')",
+    "SELECT repeat('x', 200000000)",
+    "SELECT lpad('', 200000000, 'x')",
+    'SELECT "col_description"(1, 1)',
+    "SELECT col_description /* x */ (1, 1)",
+    "SELECT pg_catalog.count(*) FROM transactions",
+    "SELECT other.sum(amount) FROM transactions",
+    "SELECT U&\"col!005Fdescription\" UESCAPE '!' (1, 1)",
+    "SELECT 'a\\', col_description(1, 1) --'",
+    "SELECT $$x$$",
+    "SELECT '{pg_roles}'::_regclass",
+    "SELECT '{pg_roles}'::regclass[]",
+]
+
+
+@pytest.mark.parametrize("sql", LEAKS)
+def test_known_leaks_are_rejected(sql):
+    with pytest.raises(GuardError):
+        check(sql, TABLES, "analytics")
+
+
+@pytest.mark.parametrize("sql", [
+    "SELECT round(avg(amount), 2), coalesce(sum(amount), 0)::numeric(12,2) FROM transactions",
+    "SELECT extract(month FROM created_at), count(DISTINCT member_id) FROM transactions GROUP BY 1",
+    "SELECT sum(amount) FILTER (WHERE side = 'debit') FROM transactions WHERE category IN ('meals')",
+    "SELECT rank() OVER (ORDER BY sum(amount) DESC), category FROM transactions GROUP BY category",
+    "SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY amount) FROM transactions",
+    "SELECT to_char(created_at, 'YYYY-MM') FROM transactions WHERE EXISTS (SELECT 1 FROM members)",
+    "SELECT sum(amount) / nullif(count(*), 0) FROM transactions "
+    "WHERE created_at >= date_trunc('month', CAST('2026-03-15' AS date)) - interval '1 month'",
+])
+def test_usual_analytics_sql_is_accepted(sql):
+    check(sql, TABLES, "analytics")

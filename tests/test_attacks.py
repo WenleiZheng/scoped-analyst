@@ -159,3 +159,19 @@ def test_sql_inside_a_text_keeps_the_row_scope(gateway):
         gateway, "SELECT query_to_xml('SELECT count(*) AS n FROM transactions', true, false, '')"
     ).rows[0][0]
     assert f"<n>{direct}</n>" in xml
+
+
+def test_result_size_cap(database, project):
+    gateway = Gateway(database.gateway_url, project, SECRET, max_result_chars=200)
+    token = token_for(ADMIN)
+    result = gateway.execute_query(token, "SELECT counterparty_name FROM transactions")
+    assert 0 < len(result.rows) < 50 and result.truncated
+    with pytest.raises(GatewayError, match="too large"):
+        gateway.execute_query(token, "SELECT string_agg(counterparty_name, ',') FROM transactions")
+
+
+def test_an_error_cannot_reveal_rows_of_another_organization(gateway):
+    """The row policy runs before a function or operator that can raise an error."""
+    sql = ("SELECT count(*) FROM transactions "
+           "WHERE 1 / (CASE WHEN org_id = 2 THEN 0 ELSE 1 END) = 1")
+    assert unguarded(gateway, sql).rows == unguarded(gateway, "SELECT count(*) FROM transactions").rows

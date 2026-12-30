@@ -8,13 +8,36 @@ import re
 
 import sqlglot
 from sqlglot import exp
+from sqlglot.tokens import TokenType
 
 QUERY_ROOTS = (exp.Select, exp.Union, exp.Intersect, exp.Except)
 FORBIDDEN_NODES = (
     exp.Insert, exp.Update, exp.Delete, exp.Merge, exp.Create, exp.Drop, exp.Alter,
     exp.Command, exp.Set, exp.Copy, exp.Grant, exp.Into, exp.Lock,
 )
-FORBIDDEN_FUNCTIONS = re.compile(r"set_config|current_setting|dblink.*|lo_.*|pg_.*|.*_to_xml.*")
+# An allowlist. A denylist missed functions that read catalogs or run SQL from a text.
+# Do not add a function that takes SQL or an object name, or that can build a very large value.
+ALLOWED_FUNCTIONS = frozenset("""
+    abs age array_agg avg bool_and bool_or cast ceil ceiling coalesce concat count date
+    date_part date_trunc dense_rank extract first_value floor greatest lag last_value lead
+    least left length lower make_date max min mod mode now nullif ntile percentile_cont
+    percentile_disc position power rank replace right round row_number sign split_part
+    sqrt stddev string_agg substr substring sum to_char to_date trim trunc upper variance
+    width_bucket
+""".split())
+# Words and types that can come before "(" and are not function calls.
+BEFORE_PARENTHESIS = frozenset("""
+    all and any array as by case distinct else except exists filter from group having in
+    intersect join lateral not on or over row select then union using values when where
+    with within char decimal numeric varchar
+""".split())
+# A cast to one of these types looks up catalog objects by name.
+OBJECT_TYPES = re.compile(
+    r"_?reg(class|collation|config|dictionary|namespace|oper|operator|proc|procedure|role|type)"
+)
+# The parser and PostgreSQL could read these in different ways.
+AMBIGUOUS_TEXT = ("--", "/*", "\\", "$")
+WORD = re.compile(r"[^\W\d]\w*")
 
 
 class GuardError(Exception):
@@ -51,6 +74,45 @@ def _visible_ctes(node: exp.Expression) -> set[str]:
     return names
 
 
+def _check_text(sql: str) -> None:
+    """Check function names and types in the text that PostgreSQL will run.
+
+    This reads tokens, not the parse tree, so it does not depend on how the parser
+    names a function.
+    """
+    if any(part in sql for part in AMBIGUOUS_TEXT):
+        raise GuardError(
+            "INVALID_QUERY", "Write plain SQL without comments, backslashes or dollar signs."
+        )
+    try:
+        tokens = sqlglot.tokenize(sql, read="postgres")
+    except Exception as error:
+        raise GuardError("INVALID_QUERY", "Cannot parse the SQL. Write one PostgreSQL SELECT.") from error
+    for index, token in enumerate(tokens):
+        word = token.text.lower()
+        if token.token_type is not TokenType.STRING:
+            if OBJECT_TYPES.fullmatch(word):
+                raise GuardError("PERMISSION_DENIED", f"The type {word} is not allowed.")
+            if word == "uescape":
+                raise GuardError("INVALID_QUERY", "UESCAPE is not allowed.")
+        if token.token_type is not TokenType.L_PAREN or index == 0:
+            continue
+        name = tokens[index - 1]
+        quoted = name.token_type is TokenType.IDENTIFIER
+        if name.token_type is TokenType.STRING or not (quoted or WORD.fullmatch(name.text)):
+            continue  # An operator or a parenthesis, not a name.
+        call = name.text if quoted else name.text.lower()
+        qualified = index >= 2 and tokens[index - 2].token_type is TokenType.DOT
+        if not quoted and not qualified and call in BEFORE_PARENTHESIS:
+            continue
+        if qualified or call not in ALLOWED_FUNCTIONS:
+            raise GuardError(
+                "PERMISSION_DENIED",
+                f"The function {call} is not allowed. Do not prefix a function with a schema. "
+                f"Allowed functions: {', '.join(sorted(ALLOWED_FUNCTIONS))}.",
+            )
+
+
 def _parse(sql: str) -> exp.Expression:
     try:
         statements = [s for s in sqlglot.parse(sql, dialect="postgres") if s is not None]
@@ -63,6 +125,7 @@ def _parse(sql: str) -> exp.Expression:
 
 def check(sql: str, allowed_tables: frozenset[str], schema: str) -> None:
     """Raise GuardError if the SQL is not one plain query on the allowed tables."""
+    _check_text(sql)
     tree = _parse(sql)
     if not isinstance(tree, QUERY_ROOTS):
         raise GuardError("INVALID_QUERY", "Only SELECT queries are allowed.")
@@ -73,10 +136,6 @@ def check(sql: str, allowed_tables: frozenset[str], schema: str) -> None:
             raise GuardError(
                 "INVALID_QUERY", f"{type(node).__name__.upper()} is not allowed. Only read data."
             )
-        if isinstance(node, exp.Func):
-            name = (node.name if isinstance(node, exp.Anonymous) else node.sql_name()).lower()
-            if FORBIDDEN_FUNCTIONS.fullmatch(name):
-                raise GuardError("PERMISSION_DENIED", f"The function {name} is not allowed.")
         if isinstance(node, (exp.From, exp.Join)):
             source = node.this.this if isinstance(node.this, exp.Lateral) else node.this
             if not isinstance(source, (exp.Table, exp.Subquery, exp.Values)):

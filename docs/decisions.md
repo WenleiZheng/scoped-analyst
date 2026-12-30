@@ -73,3 +73,25 @@ Notes:
 - A refusal eval case passes only when the answer adds no number. This can fail a good answer, but it cannot pass an invented number.
 - CI runs on Python 3.11 and 3.13.
 - `sqlglot` has an upper version limit, because the guard reads parser node fields.
+
+## Function allowlist (replaces the denylist)
+
+The first guard rejected a list of function names. We probed it with an employee token after the tests passed. These queries got through:
+
+| Query | Result before the change |
+|---|---|
+| `col_description(...)` | the description of a hidden column |
+| `to_regclass(...)`, `obj_description(...)` | a hidden table and its description |
+| `ts_stat('SELECT ... FROM pg_roles')` | role names, from SQL inside a text that the guard did not read |
+| `repeat('x', 5000000)` | one value with 5 million characters for the model |
+
+No query read a row of another scope or the value of a hidden column: the database rules held. The metadata and the size were open.
+
+Changes:
+
+- The guard now permits a list of functions and rejects all others.
+- It reads function names from the tokens of the original text, not from the parse tree.
+- It rejects `reg*` types, schema prefixes on functions, comments, backslashes, dollar signs and `UESCAPE`. The parser and PostgreSQL could read such text in different ways.
+- The gateway stops a result at 20,000 characters.
+
+The cost: a correct query with an unusual function or a comment gets an error. The model reads the error and writes the query again.

@@ -5,6 +5,7 @@ scope from the token into the session, then switches to the agent role. The data
 filters the rows and columns.
 """
 
+import json
 import math
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -125,11 +126,13 @@ class Gateway:
         token_secret: str,
         max_rows: int = 50,
         statement_timeout_ms: int = 5000,
+        max_result_chars: int = 20_000,
     ):
         check_secret(token_secret)
         self._dsn = dsn
         self._secret = token_secret
         self._max_rows = max_rows
+        self._max_chars = max_result_chars
         self._timeout_ms = int(statement_timeout_ms)
         self._roles = {role.name: role for role in project.roles}
         self._enabled = frozenset(d.name for d in project.datasets if d.enabled)
@@ -200,15 +203,23 @@ class Gateway:
 
     def _run(self, conn: psycopg.Connection, sql: str) -> QueryResult:
         # A server-side cursor sends one statement only, and reads only the rows we ask for.
+        rows: list[list] = []
+        size, truncated = 0, False
         with conn.cursor(name="agent_query") as cursor:
             cursor.execute(sql)
             columns = [column.name for column in cursor.description]
-            rows = cursor.fetchmany(self._max_rows + 1)
-        return QueryResult(
-            columns,
-            [[_json_safe(value) for value in row] for row in rows[: self._max_rows]],
-            truncated=len(rows) > self._max_rows,
-        )
+            while (row := cursor.fetchone()) is not None:
+                values = [_json_safe(value) for value in row]
+                size += len(json.dumps(values))
+                if len(rows) == self._max_rows or size > self._max_chars:
+                    truncated = True
+                    break
+                rows.append(values)
+        if truncated and not rows and self._max_rows:
+            raise GatewayError(
+                "INVALID_QUERY", "One row is too large. Select fewer or shorter values."
+            )
+        return QueryResult(columns, rows, truncated)
 
     def resolve_access(self, token: str) -> Access:
         """Pass 1: the schema that this token can read."""

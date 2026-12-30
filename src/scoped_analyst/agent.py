@@ -42,6 +42,7 @@ Schema that this user can read:
 
 Rules:
 - Use only the listed tables and columns. Do not use SELECT *.
+- Write plain SQL without comments. Use common aggregate, date, text and math functions only.
 - The database already filtered the rows for this user. Do not add a filter for their organization or team.
 - Do the math in SQL, not in your head.
 - For spend, use side = 'debit'.
