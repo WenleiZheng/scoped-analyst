@@ -79,3 +79,12 @@ def test_result_is_json_safe(gateway):
 def test_percent_sign_in_sql(gateway):
     sql = "SELECT count(*) FROM transactions WHERE counterparty_name LIKE '%Rail%'"
     assert gateway.execute_query(token_for(101), sql).rows[0][0] > 0
+
+
+@pytest.mark.parametrize("member_id, words", [
+    (101, "all rows of their organization"),
+    (103, "only the rows of their own team"),
+    (102, "only their own rows"),
+])
+def test_the_schema_text_says_which_rows_are_visible(gateway, member_id, words):
+    assert words in gateway.resolve_access(token_for(member_id)).render()
