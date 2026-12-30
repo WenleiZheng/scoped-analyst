@@ -2,6 +2,8 @@
 
 from datetime import date
 
+import pytest
+
 from conftest import token_for
 from scoped_analyst.agent import AnalystAgent, Reply, ToolCall
 
@@ -85,3 +87,13 @@ def test_bad_tool_input(gateway):
     bad = Reply("tool_use", content=[], tool_calls=(ToolCall("a", {"sql": 7}),))
     answer = ask(gateway, ScriptedLLM(bad, done("ok")))
     assert answer.queries[0].error.startswith("INVALID_QUERY")
+
+
+@pytest.mark.parametrize("member_id, note", [
+    (101, None),
+    (103, "Based only on the records of your team."),
+    (102, "Based only on your own records."),
+])
+def test_the_code_states_the_limit_of_the_data(gateway, member_id, note):
+    answer = ask(gateway, ScriptedLLM(done("The revenue was 5 EUR.")), member_id)
+    assert answer.note == note and answer.text == "The revenue was 5 EUR."

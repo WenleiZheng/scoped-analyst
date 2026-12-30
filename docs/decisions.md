@@ -115,3 +115,4 @@ The cost: a correct query with an unusual function or a comment gets an error. T
 
 - The first eval run and a baseline with four more refusal cases showed one cause: the model did not know that it saw only a part of the rows. It reported its part as the total of the team or the company, and read "no rows" as "zero".
 - The schema text now starts with a sentence about the row scope of the role. The sentence only describes the policy. It does not enforce it.
+- A prompt did not stop wrong figures from a small model. So the code adds a note to each answer of a `team` or `self` role, such as "Based only on your own records." The note does not make a wrong answer right. It shows the user the limit of the data.

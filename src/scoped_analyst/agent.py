@@ -70,6 +70,13 @@ class Reply:
     content: object = None
 
 
+# Shown with each answer of a narrow role. The code adds it, so the model cannot drop it.
+SCOPE_NOTES = {
+    "team": "Based only on the records of your team.",
+    "self": "Based only on your own records.",
+}
+
+
 class LLM(Protocol):
     def complete(self, system: str, messages: list[dict], tools: list[dict]) -> Reply: ...
 
@@ -127,6 +134,8 @@ class Query:
 class Answer:
     text: str
     queries: list[Query] = field(default_factory=list)
+    # The limit of the data behind the answer. None if the role reads the whole organization.
+    note: str | None = None
 
 
 class AnalystAgent:
@@ -141,14 +150,16 @@ class AnalystAgent:
         return SYSTEM_PROMPT.format(today=today.isoformat(), schema=access.render())
 
     def ask(self, token: str, question: str) -> Answer:
-        system = self.system_prompt(self._gateway.resolve_access(token))
+        access = self._gateway.resolve_access(token)
+        system = self.system_prompt(access)
+        note = SCOPE_NOTES.get(access.scope)
         messages: list[dict] = [{"role": "user", "content": question}]
         queries: list[Query] = []
         for _ in range(self._max_steps):
             reply = self._llm.complete(system, messages, [RUN_SQL_TOOL])
             # Run tools only on tool_use. Other stops can leave a tool call incomplete.
             if reply.stop_reason != "tool_use":
-                return Answer(self._final_text(reply), queries)
+                return Answer(self._final_text(reply), queries, note)
             results = []
             for call in reply.tool_calls:
                 query = self._run(token, call.input)
@@ -156,7 +167,7 @@ class AnalystAgent:
                 results.append(self._tool_result(call.id, query))
             messages.append({"role": "assistant", "content": reply.content})
             messages.append({"role": "user", "content": results})
-        return Answer(f"No answer after {self._max_steps} steps.", queries)
+        return Answer(f"No answer after {self._max_steps} steps.", queries, note)
 
     @staticmethod
     def _final_text(reply: Reply) -> str:
