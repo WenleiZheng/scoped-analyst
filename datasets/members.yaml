@@ -1,0 +1,34 @@
+name: members
+version: 1
+enabled: true
+description: People in the organization. One row per member.
+primary_key: member_id
+row_scope:
+  org: org_id
+  team: team_id
+  self: member_id
+columns:
+  - name: member_id
+    type: bigint
+    description: Unique id of the member.
+    grants: [admin, accountant, manager, employee]
+  - name: org_id
+    type: bigint
+    description: Organization of the member.
+    grants: [admin, accountant, manager, employee]
+  - name: team_id
+    type: bigint
+    description: Team of the member.
+    grants: [admin, accountant, manager, employee]
+  - name: full_name
+    type: text
+    description: Full name of the member.
+    grants: [admin, accountant, manager, employee]
+  - name: email
+    type: text
+    description: Email address of the member.
+    grants: [admin]
+  - name: role
+    type: text
+    description: "Role of the member: admin, accountant, manager or employee."
+    grants: [admin, accountant, manager, employee]

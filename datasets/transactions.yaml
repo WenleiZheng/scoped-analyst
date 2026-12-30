@@ -1,0 +1,69 @@
+name: transactions
+version: 1
+enabled: true
+description: >-
+  Money movements on the bank accounts. One row per transaction.
+  The amount is always positive. The side column gives the direction:
+  debit is money out, credit is money in.
+primary_key: transaction_id
+row_scope:
+  org: org_id
+  team: team_id
+  self: member_id
+columns:
+  - name: transaction_id
+    type: bigint
+    description: Unique id of the transaction.
+    grants: [admin, accountant, manager, employee]
+  - name: org_id
+    type: bigint
+    description: Organization of the transaction.
+    grants: [admin, accountant, manager, employee]
+  - name: team_id
+    type: bigint
+    description: Team of the transaction.
+    grants: [admin, accountant, manager, employee]
+  - name: member_id
+    type: bigint
+    description: Member who made the transaction.
+    grants: [admin, accountant, manager, employee]
+  - name: account_id
+    type: bigint
+    description: Bank account of the transaction.
+    grants: [admin, accountant, manager, employee]
+  - name: created_at
+    type: date
+    description: Date when the transaction started.
+    grants: [admin, accountant, manager, employee]
+  - name: settled_at
+    type: date
+    description: Date when the transaction settled. It is null while the status is pending.
+    grants: [admin, accountant, manager, employee]
+  - name: status
+    type: text
+    description: "State of the transaction: pending or settled."
+    grants: [admin, accountant, manager, employee]
+  - name: side
+    type: text
+    description: "Direction of the money: debit (money out) or credit (money in)."
+    grants: [admin, accountant, manager, employee]
+  - name: amount
+    type: numeric(12,2)
+    description: Amount of the transaction. It is always positive. Use side for the direction.
+    grants: [admin, accountant, manager, employee]
+  - name: currency
+    type: text
+    description: ISO 4217 currency code of the amount.
+    grants: [admin, accountant, manager, employee]
+  - name: category
+    type: text
+    description: "Category: travel, software, meals, supplies, salary (debit), revenue or refund (credit)."
+    grants: [admin, accountant, manager, employee]
+  - name: counterparty_name
+    type: text
+    description: Name of the other party.
+    grants: [admin, accountant, manager, employee]
+  - name: counterparty_iban
+    type: text
+    description: IBAN of the other party.
+    grants: [admin, accountant]

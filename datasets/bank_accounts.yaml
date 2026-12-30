@@ -1,0 +1,38 @@
+name: bank_accounts
+version: 1
+enabled: true
+description: Bank accounts of the organization. One account per team.
+primary_key: account_id
+# No self level. A role with scope self gets no rows.
+row_scope:
+  org: org_id
+  team: team_id
+columns:
+  - name: account_id
+    type: bigint
+    description: Unique id of the account.
+    grants: [admin, accountant, manager]
+  - name: org_id
+    type: bigint
+    description: Organization that owns the account.
+    grants: [admin, accountant, manager]
+  - name: team_id
+    type: bigint
+    description: Team that uses the account.
+    grants: [admin, accountant, manager]
+  - name: account_name
+    type: text
+    description: Display name of the account.
+    grants: [admin, accountant, manager]
+  - name: iban
+    type: text
+    description: IBAN of the account.
+    grants: [admin, accountant]
+  - name: currency
+    type: text
+    description: ISO 4217 currency code of the account.
+    grants: [admin, accountant, manager]
+  - name: balance
+    type: numeric(14,2)
+    description: Current balance of the account, in the account currency.
+    grants: [admin, accountant, manager]

@@ -1,0 +1,10 @@
+# Each role has one row scope: org, team or self.
+roles:
+  admin:
+    scope: org
+  accountant:
+    scope: org
+  manager:
+    scope: team
+  employee:
+    scope: self
