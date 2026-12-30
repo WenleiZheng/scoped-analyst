@@ -6,9 +6,12 @@ import psycopg
 import pytest
 from psycopg.conninfo import make_conninfo
 
+from scoped_analyst.gateway import Gateway
 from scoped_analyst.generate import MIGRATION
+from scoped_analyst.manifest import load_project
 from scoped_analyst.migrate import migrate
-from scoped_analyst.seed import seed
+from scoped_analyst.seed import MEMBERS, seed
+from scoped_analyst.tokens import Principal, issue
 
 ROOT = Path(__file__).resolve().parents[1]
 SERVER_URL = os.environ.get(
@@ -46,3 +49,22 @@ def database() -> Database:
     migrate(admin_url, ROOT, gateway_url)
     seed(admin_url)
     return Database(admin_url, gateway_url)
+
+
+SECRET = "test-secret-" + "x" * 32
+
+
+def token_for(member_id: int, **changes) -> str:
+    member = next(m for m in MEMBERS if m[0] == member_id)
+    fields = {"member_id": member[0], "org_id": member[1], "team_id": member[2], "role": member[4]}
+    return issue(Principal(**(fields | changes)), SECRET)
+
+
+@pytest.fixture(scope="session")
+def project():
+    return load_project(ROOT)
+
+
+@pytest.fixture
+def gateway(database, project):
+    return Gateway(database.gateway_url, project, SECRET)

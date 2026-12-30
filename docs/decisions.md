@@ -35,3 +35,9 @@ This file records each choice that the plan does not cover.
 ## Phase 4
 
 - The demo signs tokens with HS256 and a shared secret. In production, use asymmetric tokens from the auth service. Then the gateway can verify a token but cannot create one.
+
+## Phase 5
+
+- A disabled dataset gets no column grant. The gateway also hides it. The database refuses it, not only the gateway.
+- A result keeps each decimal number as a text, so no digit is lost.
+- A connection error gives the agent a fixed message. The driver message can contain the server address.

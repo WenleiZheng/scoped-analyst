@@ -75,7 +75,10 @@ def _render_dataset(dataset: Dataset, project: Project) -> list[str]:
         f"REVOKE ALL ON {table} FROM PUBLIC, {_name(GATEWAY_ROLE)}, {agents};",
     ]
     for role in project.roles:
-        granted = [_name(c.name) for c in dataset.columns if role.name in c.grants]
+        # A disabled dataset gets no grant, so the database refuses it too.
+        granted = [
+            _name(c.name) for c in dataset.columns if dataset.enabled and role.name in c.grants
+        ]
         if granted:
             statements.append(
                 f"GRANT SELECT ({', '.join(granted)}) ON {table} TO {_name(role.db_role)};"
