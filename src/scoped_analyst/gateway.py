@@ -17,6 +17,7 @@ from psycopg import sql as pgsql
 
 from .generate import SCHEMA
 from .manifest import Project, Role
+from .sql_guard import GuardError, check
 from .tokens import Principal, TokenError, check_secret, verify
 
 SCHEMA_QUERY = """
@@ -217,4 +218,10 @@ class Gateway:
     def execute_query(self, token: str, sql: str) -> QueryResult:
         """Pass 2: run one SELECT. Only the token and the SQL come from the agent."""
         with self._session(token) as conn:
+            # Resolve again. Do not trust a schema that comes from the caller.
+            access = self._access(conn)
+            try:
+                check(sql, access.table_names, SCHEMA)
+            except GuardError as error:
+                raise GatewayError(error.code, error.message) from error
             return self._run(conn, sql)

@@ -41,3 +41,9 @@ This file records each choice that the plan does not cover.
 - A disabled dataset gets no column grant. The gateway also hides it. The database refuses it, not only the gateway.
 - A result keeps each decimal number as a text, so no digit is lost.
 - A connection error gives the agent a fixed message. The driver message can contain the server address.
+
+## Phase 6
+
+- The guard reads a name as PostgreSQL does: a name without quotes becomes lowercase.
+- A CTE name is valid only inside its own query. A CTE in a subquery cannot hide a real table elsewhere.
+- The gateway runs the text that the agent sent, not a new text from the parser. If the parser and PostgreSQL read a query differently, the database rules still apply.
