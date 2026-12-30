@@ -24,3 +24,10 @@ This file records each choice that the plan does not cover.
 - The migration creates the `gateway` role without a password. No password is in the repository.
 - `CREATE TABLE IF NOT EXISTS` makes the migration safe to run again. It does not change or remove an existing column. To change columns in the demo, make a new database.
 - A dataset or a role that you remove from the manifests stays in the database. The gateway does not expose it.
+
+## Phase 3
+
+- There are nine members in two organizations. Admins and accountants have no team.
+- Salary and revenue rows have no `member_id`. They are payments of the company. An employee does not see them.
+- `seed` empties the tables and fills them in one transaction, so it can run again.
+- `migrate` sets the password of the `gateway` role from `GATEWAY_DATABASE_URL`.
