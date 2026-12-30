@@ -101,7 +101,7 @@ scoped-analyst generate --check     # SQL is equal to the manifests
 python evals/run_evals.py           # needs an API key
 ```
 
-The mutation check in [docs/decisions.md](docs/decisions.md) shows that the tests catch a weaker setup. The evals have no score yet: see [docs/evals.md](docs/evals.md).
+The mutation check in [docs/decisions.md](docs/decisions.md) shows that the tests catch a weaker setup. On the 11 eval cases, a local 7B model scored 9/11: it answered all nine questions correctly and failed both refusal cases. See [docs/evals.md](docs/evals.md).
 
 ## Layout
 

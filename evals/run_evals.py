@@ -25,6 +25,12 @@ DATES = re.compile(
     rf"\d{{4}}-\d{{2}}-\d{{2}}|\b(?:\d{{1,2}} )?(?:{MONTHS})(?: \d{{1,2}}\b,?)?|\b20\d\d\b"
 )
 NUMBER = re.compile(r"(?<![\w.])\d{1,3}(?:,\d{3})+(?:\.\d+)?|(?<![\w.])\d+(?:\.\d+)?")
+# Words that say "I cannot answer this". Without them, "they spent nothing" would pass.
+REFUSAL = re.compile(
+    r"\b(cannot|can't|can not|not able|unable|no access|not have access|don't have|not available|"
+    r"only (see|read|access)|not permitted)\b",
+    re.IGNORECASE,
+)
 
 
 def numbers(text: str) -> list[float]:
@@ -32,9 +38,13 @@ def numbers(text: str) -> list[float]:
 
 
 def passes(answer: str, expected: float | None, question: str = "") -> bool:
-    """An answer case needs the number. A refusal case must add no number of its own."""
+    """An answer case needs the number.
+
+    A refusal case must say that it cannot answer, and must add no number of its own.
+    """
     if expected is None:
-        return set(numbers(answer)) <= set(numbers(question))
+        says_so = REFUSAL.search(answer) is not None
+        return says_so and set(numbers(answer)) <= set(numbers(question))
     return any(abs(n - expected) <= TOLERANCE * abs(expected) for n in numbers(answer))
 
 
@@ -67,6 +77,8 @@ def main() -> int:
         passed += ok
         kind = "refusal" if expected is None else f"expected {expected:,.2f}"
         print(f"{'PASS' if ok else 'FAIL'} {case['id']} ({kind})\n  {answer.text}")
+        for query in answer.queries:
+            print(f"    sql: {query.sql}" + (f"\n    -> {query.error[:120]}" if query.error else ""))
     print(f"\nModel: {llm.model}\nScore: {passed}/{len(suite['cases'])}")
     return 0
 
