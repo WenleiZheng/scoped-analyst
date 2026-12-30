@@ -3,10 +3,15 @@
 import argparse
 import os
 import sys
+from datetime import date
 from pathlib import Path
 
+import anthropic
 import psycopg
 
+from .agent import AnalystAgent, AnthropicLLM
+from .demo import demo_token
+from .gateway import Gateway, GatewayError
 from .generate import MIGRATION, render
 from .manifest import ManifestError, load_project
 from .migrate import migrate
@@ -48,7 +53,32 @@ def _run(args: argparse.Namespace) -> int:
     elif args.command == "seed":
         for table, count in seed(_env("ADMIN_DATABASE_URL")).items():
             print(f"{table}: {count} rows")
+    else:
+        _as_member(args)
     return 0
+
+
+def _as_member(args: argparse.Namespace) -> None:
+    """The commands that run as one member."""
+    secret = _env("TOKEN_SECRET")
+    gateway = Gateway(_env("GATEWAY_DATABASE_URL"), load_project(args.root), secret)
+    token = demo_token(_env("ADMIN_DATABASE_URL"), args.member, secret)
+    if args.command == "schema":
+        print(gateway.resolve_access(token).render())
+    elif args.command == "sql":
+        result = gateway.execute_query(token, args.sql)
+        print("\t".join(result.columns))
+        for row in result.rows:
+            print("\t".join("NULL" if value is None else str(value) for value in row))
+        print(f"({len(result.rows)} rows{', truncated' if result.truncated else ''})")
+    else:
+        llm = AnthropicLLM(os.environ.get("ANTHROPIC_MODEL"))
+        answer = AnalystAgent(gateway, llm, today=args.today).ask(token, args.question)
+        for query in answer.queries:
+            print(f"-- {query.purpose}\n{query.sql}")
+            if query.error:
+                print(f"-- {query.error}")
+        print(f"\n{answer.text}")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -59,9 +89,33 @@ def main(argv: list[str] | None = None) -> int:
     generate.add_argument("--check", action="store_true", help="fail if the file is out of date")
     commands.add_parser("migrate", help="apply the migration to the database")
     commands.add_parser("seed", help="replace the data with synthetic demo data")
+    for name, text in (
+        ("schema", "show the schema that a member can read"),
+        ("sql", "run one SELECT as a member"),
+        ("ask", "ask the agent a question as a member"),
+    ):
+        command = commands.add_parser(name, help=text)
+        command.add_argument("--member", type=int, required=True, help="member id (demo only)")
+        if name == "sql":
+            command.add_argument("sql")
+        if name == "ask":
+            command.add_argument("question")
+            command.add_argument("--today", type=date.fromisoformat, help="date for the prompt")
     args = parser.parse_args(argv)
     try:
         return _run(args)
+    except GatewayError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+    except anthropic.AnthropicError as error:
+        print(f"Model API error: {error}", file=sys.stderr)
+        return 1
+    except TypeError as error:
+        # The SDK raises TypeError when it finds no credential.
+        if "authentication" not in str(error):
+            raise
+        print("Error: set ANTHROPIC_API_KEY.", file=sys.stderr)
+        return 1
     except (ConfigError, ValueError, OSError, psycopg.Error) as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
