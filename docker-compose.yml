@@ -1,0 +1,15 @@
+# Local demo database only. Do not use these credentials anywhere else.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: admin
+      POSTGRES_DB: analyst
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U admin -d analyst"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
