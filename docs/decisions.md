@@ -101,3 +101,9 @@ The cost: a correct query with an unusual function or a comment gets an error. T
 - `metrics/*.yaml` holds the agreed definitions. The prompt lists them, so the model does not invent what "spend" means.
 - A metric is offered only when the role can read all its columns and its row scope is in `scopes`.
 - `revenue` and `net_cash_flow` have no `self` scope. Company income has no member, so an employee would get a misleading number.
+
+## Local model
+
+- `LLM_BACKEND=local` runs `Qwen2.5-7B-Instruct` (4 bit) with MLX. It needs no API key, and the data stays on the machine.
+- The model is small. Its eval score describes this model only, not the design of the gateway.
+- A tool call that is not valid JSON goes back to the model as an error.

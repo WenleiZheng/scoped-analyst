@@ -8,7 +8,7 @@ from pathlib import Path
 
 import psycopg
 
-from .agent import AnalystAgent, AnthropicLLM
+from .agent import AnalystAgent, make_llm
 from .demo import demo_token
 from .gateway import Gateway, GatewayError
 from .generate import MIGRATION, render
@@ -77,16 +77,16 @@ def _as_member(args: argparse.Namespace) -> None:
 def _ask(args: argparse.Namespace, gateway: Gateway, token: str) -> None:
     import anthropic  # Slow to import. Only this command needs it.
 
-    llm = AnthropicLLM(os.environ.get("ANTHROPIC_MODEL"))
     try:
-        answer = AnalystAgent(gateway, llm, today=args.today).ask(token, args.question)
-    except anthropic.AnthropicError as error:
-        raise ConfigError(f"Model API error: {error}") from error
+        agent = AnalystAgent(gateway, make_llm(os.environ), today=args.today)
+        answer = agent.ask(token, args.question)
+    except (anthropic.AnthropicError, RuntimeError) as error:
+        raise ConfigError(f"Model error: {error}") from error
     except TypeError as error:
         # The SDK raises TypeError when it finds no credential.
         if "authentication" not in str(error):
             raise
-        raise ConfigError("Set the environment variable ANTHROPIC_API_KEY.") from error
+        raise ConfigError("Set ANTHROPIC_API_KEY, or set LLM_BACKEND=local.") from error
     for query in answer.queries:
         print(f"-- {query.purpose}\n{query.sql}")
         if query.error:

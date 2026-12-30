@@ -20,6 +20,8 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest"]
+# An open model on Apple silicon.
+local = ["mlx-lm>=0.31"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

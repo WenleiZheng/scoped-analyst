@@ -4,6 +4,7 @@ It gets a schema from the gateway and one tool: run_sql.
 """
 
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Protocol
@@ -69,6 +70,18 @@ class Reply:
 
 class LLM(Protocol):
     def complete(self, system: str, messages: list[dict], tools: list[dict]) -> Reply: ...
+
+
+def make_llm(environ: Mapping[str, str]) -> LLM:
+    """Choose the model from LLM_BACKEND: anthropic (default) or local."""
+    backend = environ.get("LLM_BACKEND", "anthropic")
+    if backend == "local":
+        from .llm_local import LocalLLM
+
+        return LocalLLM(environ.get("LOCAL_MODEL"))
+    if backend == "anthropic":
+        return AnthropicLLM(environ.get("ANTHROPIC_MODEL"))
+    raise ValueError(f"LLM_BACKEND must be anthropic or local, not {backend!r}")
 
 
 class AnthropicLLM:
