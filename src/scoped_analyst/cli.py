@@ -6,7 +6,6 @@ import sys
 from datetime import date
 from pathlib import Path
 
-import anthropic
 import psycopg
 
 from .agent import AnalystAgent, AnthropicLLM
@@ -34,7 +33,7 @@ def _generate(root: Path, check: bool) -> int:
 
 
 class ConfigError(Exception):
-    """An environment variable is missing."""
+    """The command cannot run with this setup."""
 
 
 def _env(name: str) -> str:
@@ -72,13 +71,27 @@ def _as_member(args: argparse.Namespace) -> None:
             print("\t".join("NULL" if value is None else str(value) for value in row))
         print(f"({len(result.rows)} rows{', truncated' if result.truncated else ''})")
     else:
-        llm = AnthropicLLM(os.environ.get("ANTHROPIC_MODEL"))
+        _ask(args, gateway, token)
+
+
+def _ask(args: argparse.Namespace, gateway: Gateway, token: str) -> None:
+    import anthropic  # Slow to import. Only this command needs it.
+
+    llm = AnthropicLLM(os.environ.get("ANTHROPIC_MODEL"))
+    try:
         answer = AnalystAgent(gateway, llm, today=args.today).ask(token, args.question)
-        for query in answer.queries:
-            print(f"-- {query.purpose}\n{query.sql}")
-            if query.error:
-                print(f"-- {query.error}")
-        print(f"\n{answer.text}")
+    except anthropic.AnthropicError as error:
+        raise ConfigError(f"Model API error: {error}") from error
+    except TypeError as error:
+        # The SDK raises TypeError when it finds no credential.
+        if "authentication" not in str(error):
+            raise
+        raise ConfigError("Set the environment variable ANTHROPIC_API_KEY.") from error
+    for query in answer.queries:
+        print(f"-- {query.purpose}\n{query.sql}")
+        if query.error:
+            print(f"-- {query.error}")
+    print(f"\n{answer.text}")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -106,15 +119,6 @@ def main(argv: list[str] | None = None) -> int:
         return _run(args)
     except GatewayError as error:
         print(f"Error: {error}", file=sys.stderr)
-        return 1
-    except anthropic.AnthropicError as error:
-        print(f"Model API error: {error}", file=sys.stderr)
-        return 1
-    except TypeError as error:
-        # The SDK raises TypeError when it finds no credential.
-        if "authentication" not in str(error):
-            raise
-        print("Error: set ANTHROPIC_API_KEY.", file=sys.stderr)
         return 1
     except (ConfigError, ValueError, OSError, psycopg.Error) as error:
         print(f"Error: {error}", file=sys.stderr)
