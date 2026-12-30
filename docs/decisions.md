@@ -1,14 +1,14 @@
 # Decisions
 
-This file records each choice that the plan does not cover.
+This file records the design choices and why they were made.
 
-## Phase 0
+## Setup
 
 - PostgreSQL listens on `127.0.0.1` only. The demo password is weak, so other machines must not reach the server.
 - Docker Compose creates one database with the name `analyst`.
 - The package uses setuptools. It needs no extra build tool.
 
-## Phase 1
+## Manifests
 
 - Validation is strict. An unknown key, a missing key or a repeated YAML key is an error. A misspelled key must not change access silently.
 - A `row_scope` level must be `org`, `team` or `self`.
@@ -17,7 +17,7 @@ This file records each choice that the plan does not cover.
 - Column types come from a short list: `bigint`, `integer`, `boolean`, `text`, `date`, `timestamptz`, `numeric(p,s)`.
 - `bank_accounts` gives the employee role no column grant and has no `self` level. Each rule alone hides the rows.
 
-## Phase 2
+## Generated SQL
 
 - The migration runs in one transaction. No other session can see a table without its policy.
 - The generator puts all identifiers in quotes, so a reserved word is a valid name.
@@ -25,7 +25,7 @@ This file records each choice that the plan does not cover.
 - `CREATE TABLE IF NOT EXISTS` makes the migration safe to run again. It does not change or remove an existing column. To change columns in the demo, make a new database.
 - A dataset or a role that you remove from the manifests stays in the database. The gateway does not expose it.
 
-## Phase 3
+## Demo data
 
 - There are nine members in two organizations. Admins and accountants have no team.
 - Salaries and software subscriptions repeat each month with exact amounts. Other amounts have a long tail. Travel and revenue have a season.
@@ -35,39 +35,42 @@ This file records each choice that the plan does not cover.
 - `seed` empties the tables and fills them in one transaction, so it can run again.
 - `migrate` sets the password of the `gateway` role from `GATEWAY_DATABASE_URL`.
 
-## Phase 4
+## Tokens
 
 - The demo signs tokens with HS256 and a shared secret. In production, use asymmetric tokens from the auth service. Then the gateway can verify a token but cannot create one.
 
-## Phase 5
+## Gateway
 
 - A disabled dataset gets no column grant. The gateway also hides it. The database refuses it, not only the gateway.
 - A result keeps each decimal number as a text, so no digit is lost.
 - A connection error gives the agent a fixed message. The driver message can contain the server address.
 
-## Phase 6
+## Static guard
 
 - The guard reads a name as PostgreSQL does: a name without quotes becomes lowercase.
 - A CTE name is valid only inside its own query. A CTE in a subquery cannot hide a real table elsewhere.
 - The gateway runs the text that the agent sent, not a new text from the parser. If the parser and PostgreSQL read a query differently, the database rules still apply.
 
-## Phase 7: mutation check
+## Mutation check
 
-We made the generated SQL weaker, one change at a time, and ran all 134 tests.
+A passing attack test shows little unless it can fail. So we made the generated SQL weaker, one change at a time, and ran the tests again. Last run: 2026-12-30, 245 tests.
 
-| Change | Result | Test that failed |
+| Change to the generated SQL | Failed tests | Examples of failed tests |
 |---|---|---|
-| Grant `set_config` to `PUBLIC` | 1 failed, 133 passed | `test_agent_cannot_change_its_scope` |
-| `GRANT ... WITH INHERIT TRUE` | 1 failed, 133 passed | `test_gateway_login_reads_nothing_after_reset_role` |
+| Grant `set_config` to `PUBLIC` | 3 | `test_agent_cannot_change_its_scope` |
+| `GRANT ... WITH INHERIT TRUE` | 1 | `test_gateway_login_reads_nothing_after_reset_role` |
+| Team and self policies return every row of the organization | 5 | `test_row_scope` |
+| Row-level security disabled | 14 | `test_row_scope`, `test_organizations_are_isolated`, `test_an_error_cannot_reveal_rows_of_another_organization` |
+| Every column granted to every role (not counting the drift test) | 12 | `test_hidden_columns`, `test_employee_schema` |
 
-With the correct SQL again, 134 tests passed.
+With the correct SQL again, all tests passed.
 
 Notes:
 
 - The server-side cursor accepts one query only. Without it, `SELECT 1; RESET ROLE` could leave the agent role, and the `gateway` login can call `set_config`. `test_the_cursor_takes_one_query_only` checks this layer.
 - Role membership belongs to the whole server, not to one database. Run `scoped-analyst migrate` again after a test of weaker SQL.
 
-## Phases 8 to 11
+## Agent, command line, evals and CI
 
 - The default model is `claude-opus-5-6`. `ANTHROPIC_MODEL` changes it.
 - For models that accept it, the agent asks for the server-side fallback, so another model can answer a declined request.

@@ -64,4 +64,6 @@ The old result for the answer cases comes from the first run.
 | `accountant_total_balance` | the SQL as plain text | The model did not call the tool. |
 | `employee_own_meals_count` | 0 | The model filtered `side = 'credit'` for meals. |
 
+**Re-run, 2026-12-30.** A new run of all fifteen cases gave the same result: 11/15 by the runner, 10/15 after reading each answer. The full output is in [evals/runs/2026-12-30-qwen2.5-7b.txt](../evals/runs/2026-12-30-qwen2.5-7b.txt).
+
 **Conclusion.** The note moved errors, it did not reduce the total. A prompt is not a reliable control for a small model. This is the same reason why the database, not the prompt, enforces access. The difference of one or two cases in one run is also within what chance can do.
