@@ -1,0 +1,7 @@
+name: operating_spend
+description: Settled money out without salaries.
+dataset: transactions
+expression: "sum(amount)"
+filter: "side = 'debit' AND status = 'settled' AND category <> 'salary'"
+date_column: created_at
+scopes: [org, team, self]

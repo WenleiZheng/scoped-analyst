@@ -1,4 +1,4 @@
-"""Load the role and dataset manifests and validate them."""
+"""Load the role, dataset and metric manifests and validate them."""
 
 import re
 from collections.abc import Mapping
@@ -6,7 +6,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
 
+import sqlglot
 import yaml
+from sqlglot import exp
 
 SCOPES = ("org", "team", "self")
 # PostgreSQL cuts identifiers after 63 characters.
@@ -52,9 +54,25 @@ class Dataset:
 
 
 @dataclass(frozen=True)
+class Metric:
+    """An agreed definition, so the model does not invent one."""
+
+    name: str
+    description: str
+    dataset: str
+    expression: str
+    filter: str
+    date_column: str
+    scopes: frozenset[str]
+    # Every column that the definition reads.
+    columns: frozenset[str]
+
+
+@dataclass(frozen=True)
 class Project:
     roles: tuple[Role, ...]
     datasets: tuple[Dataset, ...]
+    metrics: tuple[Metric, ...] = ()
 
 
 class _StrictLoader(yaml.SafeLoader):
@@ -183,11 +201,43 @@ def _load_dataset(path: Path, role_names: set[str]) -> Dataset:
     )
 
 
+def _load_metric(path: Path, datasets: dict[str, Dataset]) -> Metric:
+    keys = ("name", "description", "dataset", "expression", "filter", "date_column", "scopes")
+    data = _fields(_read(path), keys, path.name)
+    name = _identifier(data["name"], path.name)
+    if name != path.stem:
+        raise ManifestError(f"{path.name}: metric name {name!r} does not match the file name")
+    dataset = datasets.get(data["dataset"]) if isinstance(data["dataset"], str) else None
+    if dataset is None:
+        raise ManifestError(f"{path.name}: unknown dataset {data['dataset']!r}")
+    expression = _text(data["expression"], path.name)
+    condition = _text(data["filter"], path.name)
+    try:
+        query = sqlglot.parse_one(f"SELECT {expression} FROM t WHERE {condition}", dialect="postgres")
+    except sqlglot.errors.SqlglotError as error:
+        raise ManifestError(f"{path.name}: cannot parse the SQL: {error}") from error
+    used = {column.name for column in query.find_all(exp.Column)} | {data["date_column"]}
+    unknown = used - {column.name for column in dataset.columns}
+    if unknown:
+        raise ManifestError(f"{path.name}: unknown column: {', '.join(sorted(map(str, unknown)))}")
+    scopes = data["scopes"]
+    if not isinstance(scopes, list) or not scopes or any(s not in SCOPES for s in scopes):
+        raise ManifestError(f"{path.name}: scopes must be a list of {', '.join(SCOPES)}")
+    return Metric(
+        name, _text(data["description"], path.name), dataset.name, expression, condition,
+        data["date_column"], frozenset(scopes), frozenset(used),
+    )
+
+
 def load_project(root: Path) -> Project:
-    """Load config/roles.yaml and datasets/*.yaml below root."""
+    """Load config/roles.yaml, datasets/*.yaml and metrics/*.yaml below root."""
     roles = _load_roles(root / "config" / "roles.yaml")
     paths = sorted((root / "datasets").glob("*.yaml"))
     if not paths:
         raise ManifestError("datasets: no manifest found")
     role_names = {role.name for role in roles}
-    return Project(roles, tuple(_load_dataset(path, role_names) for path in paths))
+    datasets = {d.name: d for d in (_load_dataset(path, role_names) for path in paths)}
+    metrics = tuple(
+        _load_metric(path, datasets) for path in sorted((root / "metrics").glob("*.yaml"))
+    )
+    return Project(roles, tuple(datasets.values()), metrics)

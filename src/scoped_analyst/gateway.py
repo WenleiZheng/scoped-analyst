@@ -17,7 +17,7 @@ import psycopg
 from psycopg import sql as pgsql
 
 from .generate import SCHEMA
-from .manifest import Project, Role
+from .manifest import Metric, Project, Role
 from .sql_guard import GuardError, check
 from .tokens import Principal, TokenError, check_secret, verify
 
@@ -62,6 +62,7 @@ class Access:
     """What one principal can read."""
 
     tables: tuple[TableInfo, ...]
+    metrics: tuple[Metric, ...] = ()
 
     @property
     def table_names(self) -> frozenset[str]:
@@ -74,6 +75,14 @@ class Access:
         for table in self.tables:
             lines = [f"Table {SCHEMA}.{table.name}: {table.description}"]
             lines += [f"  - {c.name} ({c.type}): {c.description}" for c in table.columns]
+            blocks.append("\n".join(lines))
+        if self.metrics:
+            lines = ["Metrics. Use these definitions when a question names one:"]
+            lines += [
+                f"  - {m.name}: {m.description} SQL: SELECT {m.expression} FROM {m.dataset} "
+                f"WHERE {m.filter} (filter dates on {m.date_column})"
+                for m in self.metrics
+            ]
             blocks.append("\n".join(lines))
         return "\n\n".join(blocks)
 
@@ -136,6 +145,7 @@ class Gateway:
         self._timeout_ms = int(statement_timeout_ms)
         self._roles = {role.name: role for role in project.roles}
         self._enabled = frozenset(d.name for d in project.datasets if d.enabled)
+        self._metrics = project.metrics
 
     def _authenticate(self, token: str) -> tuple[Principal, Role]:
         try:
@@ -188,7 +198,7 @@ class Gateway:
             finally:
                 conn.close()
 
-    def _access(self, conn: psycopg.Connection) -> Access:
+    def _access(self, conn: psycopg.Connection, scope: str) -> Access:
         # PostgreSQL lists only the columns that the current role can read.
         tables: dict[str, tuple[str, list[ColumnInfo]]] = {}
         for table, table_text, column, column_type, column_text in conn.execute(
@@ -197,8 +207,17 @@ class Gateway:
             if table in self._enabled:
                 _, columns = tables.setdefault(table, (table_text or "", []))
                 columns.append(ColumnInfo(column, column_type, column_text or ""))
+        # A metric is offered only if the role can read every column that it uses.
+        metrics = tuple(
+            metric
+            for metric in self._metrics
+            if metric.dataset in tables
+            and scope in metric.scopes
+            and metric.columns <= {column.name for column in tables[metric.dataset][1]}
+        )
         return Access(
-            tuple(TableInfo(name, text, tuple(cols)) for name, (text, cols) in tables.items())
+            tuple(TableInfo(name, text, tuple(cols)) for name, (text, cols) in tables.items()),
+            metrics,
         )
 
     def _run(self, conn: psycopg.Connection, sql: str) -> QueryResult:
@@ -223,14 +242,16 @@ class Gateway:
 
     def resolve_access(self, token: str) -> Access:
         """Pass 1: the schema that this token can read."""
+        _, role = self._authenticate(token)
         with self._session(token) as conn:
-            return self._access(conn)
+            return self._access(conn, role.scope)
 
     def execute_query(self, token: str, sql: str) -> QueryResult:
         """Pass 2: run one SELECT. Only the token and the SQL come from the agent."""
+        _, role = self._authenticate(token)
         with self._session(token) as conn:
             # Resolve again. Do not trust a schema that comes from the caller.
-            access = self._access(conn)
+            access = self._access(conn, role.scope)
             try:
                 check(sql, access.table_names, SCHEMA)
             except GuardError as error:

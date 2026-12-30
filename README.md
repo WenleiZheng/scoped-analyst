@@ -12,6 +12,7 @@ All data in this project is synthetic.
 - **The agent holds nothing.** It has no database credential and no permission rule. It gets a schema and one tool: `run_sql`.
 - **One source of truth.** YAML manifests generate the tables, comments, grants and row policies. A check fails if the committed SQL differs.
 - **Schema from the database.** The prompt lists only what the current role can read.
+- **Agreed metrics.** The prompt gives one definition for spend, operating spend, revenue and net cash flow.
 - **Attack tests.** They skip the static SQL guard and show that the database still holds.
 
 ## Quick start
@@ -96,7 +97,7 @@ The mutation check in [docs/decisions.md](docs/decisions.md) shows that the test
 
 | Path | Content |
 |---|---|
-| `config/`, `datasets/` | Role and dataset manifests |
+| `config/`, `datasets/`, `metrics/` | Role, dataset and metric manifests |
 | `migrations/` | Generated SQL. Do not edit. |
 | `src/scoped_analyst/` | Loader, generator, gateway, SQL guard, agent, command line |
 | `tests/` | Tests, with the attack tests in `test_attacks.py` |

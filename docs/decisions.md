@@ -95,3 +95,9 @@ Changes:
 - The gateway stops a result at 20,000 characters.
 
 The cost: a correct query with an unusual function or a comment gets an error. The model reads the error and writes the query again.
+
+## Semantic metrics
+
+- `metrics/*.yaml` holds the agreed definitions. The prompt lists them, so the model does not invent what "spend" means.
+- A metric is offered only when the role can read all its columns and its row scope is in `scopes`.
+- `revenue` and `net_cash_flow` have no `self` scope. Company income has no member, so an employee would get a misleading number.
