@@ -16,3 +16,11 @@ This file records each choice that the plan does not cover.
 - `primary_key` is one column.
 - Column types come from a short list: `bigint`, `integer`, `boolean`, `text`, `date`, `timestamptz`, `numeric(p,s)`.
 - `bank_accounts` gives the employee role no column grant and has no `self` level. Each rule alone hides the rows.
+
+## Phase 2
+
+- The migration runs in one transaction. No other session can see a table without its policy.
+- The generator puts all identifiers in quotes, so a reserved word is a valid name.
+- The migration creates the `gateway` role without a password. No password is in the repository.
+- `CREATE TABLE IF NOT EXISTS` makes the migration safe to run again. It does not change or remove an existing column. To change columns in the demo, make a new database.
+- A dataset or a role that you remove from the manifests stays in the database. The gateway does not expose it.
