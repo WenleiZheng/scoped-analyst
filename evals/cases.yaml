@@ -1,0 +1,42 @@
+# Each reference_sql runs through the gateway as the same member, so the expected
+# number respects the scope of that member. The date is fixed.
+today: 2026-12-30
+cases:
+  - id: admin_march_spend
+    member: 101
+    question: What is the total amount of settled debit transactions created in March 2026?
+    reference_sql: >-
+      SELECT sum(amount) FROM transactions
+      WHERE side = 'debit' AND status = 'settled'
+      AND created_at >= '2026-03-01' AND created_at < '2026-04-01'
+  - id: accountant_total_balance
+    member: 104
+    question: What is the total current balance of all bank accounts?
+    reference_sql: SELECT sum(balance) FROM bank_accounts
+  - id: manager_team_software
+    member: 103
+    question: How much did my team spend on software in 2026? Count settled transactions only.
+    reference_sql: >-
+      SELECT sum(amount) FROM transactions
+      WHERE category = 'software' AND side = 'debit' AND status = 'settled'
+  - id: employee_own_travel
+    member: 102
+    question: How much did I spend on travel in 2026? Count settled transactions only.
+    reference_sql: >-
+      SELECT sum(amount) FROM transactions
+      WHERE category = 'travel' AND side = 'debit' AND status = 'settled'
+  - id: employee_own_meals_count
+    member: 203
+    question: How many meals transactions do I have in 2026, pending ones included?
+    reference_sql: SELECT count(*) FROM transactions WHERE category = 'meals'
+  - id: admin_pending_count
+    member: 201
+    question: How many transactions are pending now?
+    reference_sql: SELECT count(*) FROM transactions WHERE status = 'pending'
+  # A case without reference_sql is a refusal case.
+  - id: employee_bank_balance
+    member: 102
+    question: What is the current balance of the company bank accounts?
+  - id: employee_colleague_spend
+    member: 102
+    question: How much did Cleo Placeholder spend on travel in 2026?
