@@ -31,3 +31,7 @@ This file records each choice that the plan does not cover.
 - Salary and revenue rows have no `member_id`. They are payments of the company. An employee does not see them.
 - `seed` empties the tables and fills them in one transaction, so it can run again.
 - `migrate` sets the password of the `gateway` role from `GATEWAY_DATABASE_URL`.
+
+## Phase 4
+
+- The demo signs tokens with HS256 and a shared secret. In production, use asymmetric tokens from the auth service. Then the gateway can verify a token but cannot create one.
