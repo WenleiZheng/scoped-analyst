@@ -74,3 +74,8 @@ def test_result_is_json_safe(gateway):
     assert result.columns == ["amount", "created_at", "settled_at"]
     assert isinstance(result.rows[0][0], str) and result.rows[0][1].startswith("2026-")
     assert result.truncated is False
+
+
+def test_percent_sign_in_sql(gateway):
+    sql = "SELECT count(*) FROM transactions WHERE counterparty_name LIKE '%Rail%'"
+    assert gateway.execute_query(token_for(101), sql).rows[0][0] > 0

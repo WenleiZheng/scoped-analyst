@@ -63,3 +63,13 @@ Notes:
 
 - The server-side cursor accepts one query only. Without it, `SELECT 1; RESET ROLE` could leave the agent role, and the `gateway` login can call `set_config`. `test_the_cursor_takes_one_query_only` checks this layer.
 - Role membership belongs to the whole server, not to one database. Run `scoped-analyst migrate` again after a test of weaker SQL.
+
+## Phases 8 to 11
+
+- The default model is `claude-opus-5-6`. `ANTHROPIC_MODEL` changes it.
+- For models that accept it, the agent asks for the server-side fallback, so another model can answer a declined request.
+- The agent runs a tool only when the model stops with `tool_use`.
+- The command line imports the model SDK only for `ask`, because the import takes several seconds.
+- A refusal eval case passes only when the answer adds no number. This can fail a good answer, but it cannot pass an invented number.
+- CI runs on Python 3.11 and 3.13.
+- `sqlglot` has an upper version limit, because the guard reads parser node fields.

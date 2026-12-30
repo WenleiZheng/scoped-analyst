@@ -135,3 +135,27 @@ def test_disabled_dataset_has_no_grant_in_the_database(project):
             " has_any_column_privilege('agent_admin', 'analytics.transactions', 'SELECT')"
         ).fetchone()
     assert readable == (False, True)
+
+
+@pytest.mark.parametrize("inner", [
+    "SELECT set_config(''app.scope'', ''org'', true)",
+    "SET app.scope = ''org''",
+    "RESET ROLE",
+    "SELECT 1; RESET ROLE",
+])
+@pytest.mark.parametrize("outer", [
+    "SELECT query_to_xml('{}', true, false, '')",
+    "SELECT * FROM ts_stat('{}')",
+], ids=["query_to_xml", "ts_stat"])
+def test_sql_inside_a_text_cannot_widen_access(gateway, outer, inner):
+    """Some built-in functions run SQL from a text. The guard does not see that SQL."""
+    with pytest.raises(GatewayError):
+        unguarded(gateway, outer.format(inner))
+
+
+def test_sql_inside_a_text_keeps_the_row_scope(gateway):
+    direct = unguarded(gateway, "SELECT count(*) FROM transactions").rows[0][0]
+    xml = unguarded(
+        gateway, "SELECT query_to_xml('SELECT count(*) AS n FROM transactions', true, false, '')"
+    ).rows[0][0]
+    assert f"<n>{direct}</n>" in xml
