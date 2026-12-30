@@ -34,6 +34,19 @@ ORDER BY c.table_name, c.ordinal_position
 """
 
 
+# What each row scope means. The agent needs this to read an empty result correctly.
+ROW_NOTES = {
+    "org": "This user can read all rows of their organization.",
+    "team": (
+        "This user can read only the rows of their own team. Rows of other teams are hidden."
+    ),
+    "self": (
+        "This user can read only their own rows. Rows of other people, of their team and of "
+        "the company are hidden. A total from these tables is the total of this user only."
+    ),
+}
+
+
 class GatewayError(Exception):
     """An error that the agent can read and act on."""
 
@@ -63,6 +76,7 @@ class Access:
 
     tables: tuple[TableInfo, ...]
     metrics: tuple[Metric, ...] = ()
+    scope: str = "self"
 
     @property
     def table_names(self) -> frozenset[str]:
@@ -84,7 +98,7 @@ class Access:
                 for m in self.metrics
             ]
             blocks.append("\n".join(lines))
-        return "\n\n".join(blocks)
+        return "\n\n".join([f"Row access: {ROW_NOTES[self.scope]}", *blocks])
 
 
 @dataclass(frozen=True)
@@ -218,6 +232,7 @@ class Gateway:
         return Access(
             tuple(TableInfo(name, text, tuple(cols)) for name, (text, cols) in tables.items()),
             metrics,
+            scope,
         )
 
     def _run(self, conn: psycopg.Connection, sql: str) -> QueryResult:

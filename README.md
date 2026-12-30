@@ -13,6 +13,7 @@ All data in this project is synthetic.
 - **One source of truth.** YAML manifests generate the tables, comments, grants and row policies. A check fails if the committed SQL differs.
 - **Schema from the database.** The prompt lists only what the current role can read.
 - **Agreed metrics.** The prompt gives one definition for spend, operating spend, revenue and net cash flow.
+- **Stated limits.** For a team or self role, the code adds the data limit to each answer. The model cannot drop it.
 - **Attack tests.** They skip the static SQL guard and show that the database still holds.
 
 ## Quick start

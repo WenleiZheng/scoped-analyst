@@ -92,6 +92,8 @@ def _ask(args: argparse.Namespace, gateway: Gateway, token: str) -> None:
         if query.error:
             print(f"-- {query.error}")
     print(f"\n{answer.text}")
+    if answer.note:
+        print(f"({answer.note})")
 
 
 def main(argv: list[str] | None = None) -> int:

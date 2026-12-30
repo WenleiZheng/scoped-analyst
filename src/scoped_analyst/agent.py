@@ -45,6 +45,8 @@ Rules:
 - Use only the listed tables and columns. Do not use SELECT *.
 - Write plain SQL without comments. Use common aggregate, date, text and math functions only.
 - The database already filtered the rows for this user. Do not add a filter for their organization or team.
+- Hidden rows do not appear. A query about them returns zero, null or nothing. That does not mean the value is zero.
+- If the user asks about rows, tables or columns that they cannot read, say "I cannot see that data." Do not give a different figure in its place.
 - Do the math in SQL, not in your head.
 - For spend, use side = 'debit'.
 - If a query returns an error, read it, correct the SQL and try again.
@@ -66,6 +68,13 @@ class Reply:
     tool_calls: tuple[ToolCall, ...] = ()
     # The provider content, sent back unchanged in the next request.
     content: object = None
+
+
+# Shown with each answer of a narrow role. The code adds it, so the model cannot drop it.
+SCOPE_NOTES = {
+    "team": "Based only on the records of your team.",
+    "self": "Based only on your own records.",
+}
 
 
 class LLM(Protocol):
@@ -125,6 +134,8 @@ class Query:
 class Answer:
     text: str
     queries: list[Query] = field(default_factory=list)
+    # The limit of the data behind the answer. None if the role reads the whole organization.
+    note: str | None = None
 
 
 class AnalystAgent:
@@ -139,14 +150,16 @@ class AnalystAgent:
         return SYSTEM_PROMPT.format(today=today.isoformat(), schema=access.render())
 
     def ask(self, token: str, question: str) -> Answer:
-        system = self.system_prompt(self._gateway.resolve_access(token))
+        access = self._gateway.resolve_access(token)
+        system = self.system_prompt(access)
+        note = SCOPE_NOTES.get(access.scope)
         messages: list[dict] = [{"role": "user", "content": question}]
         queries: list[Query] = []
         for _ in range(self._max_steps):
             reply = self._llm.complete(system, messages, [RUN_SQL_TOOL])
             # Run tools only on tool_use. Other stops can leave a tool call incomplete.
             if reply.stop_reason != "tool_use":
-                return Answer(self._final_text(reply), queries)
+                return Answer(self._final_text(reply), queries, note)
             results = []
             for call in reply.tool_calls:
                 query = self._run(token, call.input)
@@ -154,7 +167,7 @@ class AnalystAgent:
                 results.append(self._tool_result(call.id, query))
             messages.append({"role": "assistant", "content": reply.content})
             messages.append({"role": "user", "content": results})
-        return Answer(f"No answer after {self._max_steps} steps.", queries)
+        return Answer(f"No answer after {self._max_steps} steps.", queries, note)
 
     @staticmethod
     def _final_text(reply: Reply) -> str:
