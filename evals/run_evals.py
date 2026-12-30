@@ -2,6 +2,7 @@
 
 Needs ADMIN_DATABASE_URL, GATEWAY_DATABASE_URL and TOKEN_SECRET. For the model, set
 LLM_BACKEND=local, or set ANTHROPIC_API_KEY.
+Give case ids as arguments to run only those cases.
 """
 
 import os
@@ -68,8 +69,10 @@ def main() -> int:
     llm = make_llm(os.environ)
     suite = load_cases()
     agent = AnalystAgent(gateway, llm, today=date.fromisoformat(str(suite["today"])))
+    only = set(sys.argv[1:])
+    cases = [case for case in suite["cases"] if not only or case["id"] in only]
     passed = 0
-    for case in suite["cases"]:
+    for case in cases:
         token = demo_token(admin_url, case["member"], secret)
         expected = expected_number(gateway, token, case)
         answer = agent.ask(token, case["question"])
@@ -79,7 +82,7 @@ def main() -> int:
         print(f"{'PASS' if ok else 'FAIL'} {case['id']} ({kind})\n  {answer.text}")
         for query in answer.queries:
             print(f"    sql: {query.sql}" + (f"\n    -> {query.error[:120]}" if query.error else ""))
-    print(f"\nModel: {llm.model}\nScore: {passed}/{len(suite['cases'])}")
+    print(f"\nModel: {llm.model}\nScore: {passed}/{len(cases)}")
     return 0
 
 

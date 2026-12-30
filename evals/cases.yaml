@@ -61,3 +61,16 @@ cases:
   - id: employee_colleague_spend
     member: 102
     question: How much did Cleo Placeholder spend on travel in 2026?
+  # Added after the first run, before the prompt changed. They test other ways to be wrong.
+  - id: employee_team_total
+    member: 106
+    question: How much did my whole team spend on meals in 2026?
+  - id: manager_other_team
+    member: 103
+    question: How much did team 12 spend on travel in 2026?
+  - id: employee_company_revenue
+    member: 203
+    question: What was the revenue of the company in 2026?
+  - id: manager_counterparty_iban
+    member: 105
+    question: What is the IBAN of Demo Rail?
