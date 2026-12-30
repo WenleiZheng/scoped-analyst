@@ -43,10 +43,10 @@ scoped-analyst sql --member 101 "SELECT count(*) AS n, sum(amount) AS spend FROM
 
 | Member | Role | n | spend |
 |---|---|---|---|
-| 101 | admin | 1257 | 528620.55 |
-| 104 | accountant | 1257 | 528620.55 |
-| 103 | manager | 625 | 259629.38 |
-| 102 | employee | 283 | 67130.26 |
+| 101 | admin | 1282 | 326067.83 |
+| 104 | accountant | 1282 | 326067.83 |
+| 103 | manager | 628 | 166805.65 |
+| 102 | employee | 295 | 28941.53 |
 
 An employee has no access to bank accounts:
 

@@ -1,6 +1,6 @@
 # Evals
 
-`evals/cases.yaml` has eight cases: six answer cases and two refusal cases. The date is fixed at 2026-12-30.
+`evals/cases.yaml` has eleven cases: nine answer cases and two refusal cases. Two answer cases need the metric definitions. One has a prompt injection in the data. The date is fixed at 2026-12-30.
 
 ```sh
 python evals/run_evals.py
