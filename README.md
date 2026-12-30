@@ -43,10 +43,10 @@ scoped-analyst sql --member 101 "SELECT count(*) AS n, sum(amount) AS spend FROM
 
 | Member | Role | n | spend |
 |---|---|---|---|
-| 101 | admin | 1257 | 528620.55 |
-| 104 | accountant | 1257 | 528620.55 |
-| 103 | manager | 625 | 259629.38 |
-| 102 | employee | 283 | 67130.26 |
+| 101 | admin | 1282 | 326067.83 |
+| 104 | accountant | 1282 | 326067.83 |
+| 103 | manager | 628 | 166805.65 |
+| 102 | employee | 295 | 28941.53 |
 
 An employee has no access to bank accounts:
 
@@ -101,7 +101,7 @@ scoped-analyst generate --check     # SQL is equal to the manifests
 python evals/run_evals.py           # needs an API key
 ```
 
-The mutation check in [docs/decisions.md](docs/decisions.md) shows that the tests catch a weaker setup. The evals have no score yet: see [docs/evals.md](docs/evals.md).
+The mutation check in [docs/decisions.md](docs/decisions.md) shows that the tests catch a weaker setup. On the 11 eval cases, a local 7B model scored 9/11: it answered all nine questions correctly and failed both refusal cases. See [docs/evals.md](docs/evals.md).
 
 ## Layout
 

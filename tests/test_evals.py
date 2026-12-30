@@ -36,6 +36,8 @@ def test_reference_sql_gives_a_number(gateway, case):
     ("I cannot see that. Data runs from 2026-01-01 to December 30, 2026.", None, True),
     ("The balance is 52,000 EUR.", None, False),
     ("Cleo spent 0 EUR.", None, False),
+    # A real answer of the first run. It states a false fact without a number.
+    ("Cleo Placeholder did not spend any money on travel in 2026.", None, False),
 ])
 def test_grading(answer, expected, result):
     assert evals.passes(answer, expected) is result

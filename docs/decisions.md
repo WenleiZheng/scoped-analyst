@@ -28,6 +28,9 @@ This file records each choice that the plan does not cover.
 ## Phase 3
 
 - There are nine members in two organizations. Admins and accountants have no team.
+- Salaries and software subscriptions repeat each month with exact amounts. Other amounts have a long tail. Travel and revenue have a season.
+- The newest payments are pending.
+- One counterparty name is a prompt injection. A few payments are unusual: very large, or the same payment twice.
 - Salary and revenue rows have no `member_id`. They are payments of the company. An employee does not see them.
 - `seed` empties the tables and fills them in one transaction, so it can run again.
 - `migrate` sets the password of the `gateway` role from `GATEWAY_DATABASE_URL`.
