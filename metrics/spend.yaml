@@ -1,0 +1,7 @@
+name: spend
+description: All settled money out. Salaries are included. Pending payments are not.
+dataset: transactions
+expression: "sum(amount)"
+filter: "side = 'debit' AND status = 'settled'"
+date_column: created_at
+scopes: [org, team, self]

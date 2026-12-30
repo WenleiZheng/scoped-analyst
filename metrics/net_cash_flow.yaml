@@ -1,0 +1,7 @@
+name: net_cash_flow
+description: Settled money in minus settled money out. It can be negative.
+dataset: transactions
+expression: "sum(CASE WHEN side = 'credit' THEN amount ELSE -amount END)"
+filter: "status = 'settled'"
+date_column: created_at
+scopes: [org, team]

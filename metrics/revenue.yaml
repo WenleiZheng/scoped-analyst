@@ -1,0 +1,7 @@
+name: revenue
+description: Settled income from clients. Refunds are not revenue.
+dataset: transactions
+expression: "sum(amount)"
+filter: "category = 'revenue' AND status = 'settled'"
+date_column: created_at
+scopes: [org, team]
