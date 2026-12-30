@@ -1,6 +1,7 @@
 """Run the eval cases with a real model.
 
-Needs ADMIN_DATABASE_URL, GATEWAY_DATABASE_URL, TOKEN_SECRET and ANTHROPIC_API_KEY.
+Needs ADMIN_DATABASE_URL, GATEWAY_DATABASE_URL and TOKEN_SECRET. For the model, set
+LLM_BACKEND=local, or set ANTHROPIC_API_KEY.
 """
 
 import os
@@ -11,7 +12,7 @@ from pathlib import Path
 
 import yaml
 
-from scoped_analyst.agent import AnalystAgent, AnthropicLLM
+from scoped_analyst.agent import AnalystAgent, make_llm
 from scoped_analyst.demo import demo_token
 from scoped_analyst.gateway import Gateway
 from scoped_analyst.manifest import load_project
@@ -54,7 +55,7 @@ def main() -> int:
     admin_url = os.environ["ADMIN_DATABASE_URL"]
     secret = os.environ["TOKEN_SECRET"]
     gateway = Gateway(os.environ["GATEWAY_DATABASE_URL"], load_project(ROOT), secret)
-    llm = AnthropicLLM(os.environ.get("ANTHROPIC_MODEL"))
+    llm = make_llm(os.environ)
     suite = load_cases()
     agent = AnalystAgent(gateway, llm, today=date.fromisoformat(str(suite["today"])))
     passed = 0

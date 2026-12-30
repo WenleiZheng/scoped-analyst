@@ -59,7 +59,17 @@ To see the schema that a member can read, run `scoped-analyst schema --member 10
 
 ## Ask a question
 
-`ask` sends the permitted schema, your question and the query results to the Anthropic API.
+With an open model on an Apple silicon Mac (16 GB memory, about 4.3 GB download, no API key):
+
+```sh
+pip install -e ".[local]"
+export LLM_BACKEND=local
+scoped-analyst ask --member 102 "How much did I spend on travel?"
+```
+
+The data stays on your machine.
+
+With the Anthropic API, `ask` sends the permitted schema, your question and the query results to the API:
 
 ```sh
 export ANTHROPIC_API_KEY=...          # your own key
