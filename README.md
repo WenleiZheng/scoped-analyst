@@ -1,12 +1,20 @@
 # scoped-analyst
 
-A text-to-SQL analyst agent where the database, not the agent, decides who sees what.
+A text-to-SQL analyst agent where **the database, not the agent, decides who sees what**.
 
-The project is in development. See `PLAN.md`.
+An LLM that writes SQL is untrusted code. A prompt such as "only show the user their data" is not access control. Here, PostgreSQL row-level security filters the rows and column grants hide the columns. These rules apply to every query, also to a query that nobody tested.
 
 All data in this project is synthetic.
 
-## Setup
+## Features
+
+- **Database boundary.** Row policies and column grants on PostgreSQL 16.
+- **The agent holds nothing.** It has no database credential and no permission rule. It gets a schema and one tool: `run_sql`.
+- **One source of truth.** YAML manifests generate the tables, comments, grants and row policies. A check fails if the committed SQL differs.
+- **Schema from the database.** The prompt lists only what the current role can read.
+- **Attack tests.** They skip the static SQL guard and show that the database still holds.
+
+## Quick start
 
 You need Docker and Python 3.11 or newer.
 
@@ -15,5 +23,82 @@ docker compose up -d --wait
 python3 -m venv .venv
 . .venv/bin/activate
 pip install -e ".[dev]"
-pytest
+
+export ADMIN_DATABASE_URL=postgresql://admin:admin@127.0.0.1:5432/analyst
+export GATEWAY_DATABASE_URL=postgresql://gateway:gateway@127.0.0.1:5432/analyst
+export TOKEN_SECRET=local-demo-secret-change-me-32-bytes-min
+
+scoped-analyst migrate
+scoped-analyst seed
 ```
+
+These values are for a local demo only.
+
+## The same query, four members
+
+```sh
+scoped-analyst sql --member 101 "SELECT count(*) AS n, sum(amount) AS spend FROM transactions WHERE side = 'debit'"
+```
+
+| Member | Role | n | spend |
+|---|---|---|---|
+| 101 | admin | 1257 | 528620.55 |
+| 104 | accountant | 1257 | 528620.55 |
+| 103 | manager | 625 | 259629.38 |
+| 102 | employee | 283 | 67130.26 |
+
+An employee has no access to bank accounts:
+
+```console
+$ scoped-analyst sql --member 102 "SELECT sum(balance) FROM bank_accounts"
+Error: PERMISSION_DENIED: Table bank_accounts is not available. Tables: members, transactions.
+```
+
+To see the schema that a member can read, run `scoped-analyst schema --member 102`.
+
+## Ask a question
+
+`ask` sends the permitted schema, your question and the query results to the Anthropic API.
+
+```sh
+export ANTHROPIC_API_KEY=...          # your own key
+export ANTHROPIC_MODEL=claude-opus-5-6  # optional, this is the default
+scoped-analyst ask --member 102 "How much did I spend on travel?"
+```
+
+## Demo users
+
+| Member | Organization | Team | Role | Rows | Hidden |
+|---|---|---|---|---|---|
+| 101 | 1 | none | admin | organization | nothing |
+| 102 | 1 | 11 | employee | own | IBANs, member email, bank accounts |
+| 103 | 1 | 11 | manager | team | IBANs, member email |
+| 104 | 1 | none | accountant | organization | member email |
+| 105 | 1 | 12 | manager | team | IBANs, member email |
+| 106 | 1 | 12 | employee | own | IBANs, member email, bank accounts |
+| 201 | 2 | none | admin | organization | nothing |
+| 202 | 2 | 21 | manager | team | IBANs, member email |
+| 203 | 2 | 22 | employee | own | IBANs, member email, bank accounts |
+
+The `--member` option builds a token from the members table. **This is for the demo only.** A real system gets the token from its authentication service.
+
+## Tests and evals
+
+```sh
+pytest                              # needs the Docker database, no API key
+scoped-analyst generate --check     # SQL is equal to the manifests
+python evals/run_evals.py           # needs an API key
+```
+
+The mutation check in [docs/decisions.md](docs/decisions.md) shows that the tests catch a weaker setup. The evals have no score yet: see [docs/evals.md](docs/evals.md).
+
+## Layout
+
+| Path | Content |
+|---|---|
+| `config/`, `datasets/` | Role and dataset manifests |
+| `migrations/` | Generated SQL. Do not edit. |
+| `src/scoped_analyst/` | Loader, generator, gateway, SQL guard, agent, command line |
+| `tests/` | Tests, with the attack tests in `test_attacks.py` |
+| `evals/` | Eval cases and runner |
+| `docs/` | [Architecture](docs/architecture.md), [decisions](docs/decisions.md), [evals](docs/evals.md) |

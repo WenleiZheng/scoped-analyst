@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.13"]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: admin
+          POSTGRES_PASSWORD: admin
+          POSTGRES_DB: analyst
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U admin -d analyst"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      ADMIN_DATABASE_URL: postgresql://admin:admin@127.0.0.1:5432/analyst
+      GATEWAY_PASSWORD: gateway
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: pip install -e ".[dev]"
+      - run: scoped-analyst generate --check
+      - run: pytest -q

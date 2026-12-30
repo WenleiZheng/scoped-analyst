@@ -10,11 +10,12 @@ readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.11"
 dependencies = [
-    "anthropic",
-    "psycopg[binary]",
-    "pyjwt",
-    "pyyaml",
-    "sqlglot",
+    "anthropic>=2.25",
+    "psycopg[binary]>=3.3",
+    "pyjwt>=2.10",
+    "pyyaml>=6",
+    # The guard reads parser node fields. They change between major versions.
+    "sqlglot>=30,<31",
 ]
 
 [project.optional-dependencies]
