@@ -111,6 +111,18 @@ With the Anthropic API (your own key, costs money), leave `LLM_BACKEND` unset an
 the permitted schema, the question and query results to the API. This path is tested with a stand-in client; no result
 from a hosted model is recorded here.
 
+### Stop, start again, clean up
+
+```sh
+docker compose stop                     # stop the database and keep its data
+docker compose up -d --wait             # start it again
+docker compose down -v                  # remove the database and all its data
+```
+
+In a new terminal, run `. .venv/bin/activate` and the three `export` lines again. After `down -v`, run
+`scoped-analyst migrate` and `scoped-analyst seed` again. You can delete `.venv`; to create it again, use the `venv`
+and `pip install` lines above.
+
 ## Design decisions
 
 - **The database is the boundary, the SQL guard is a second layer.** The guard uses a function allowlist: a first
