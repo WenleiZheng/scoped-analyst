@@ -24,7 +24,7 @@ All data is synthetic.
 **The boundary holds without the application's checks.** The attack tests bypass the static SQL guard and send SQL
 straight to the database session. To show the tests can fail, the generated SQL was weakened one change at a time:
 
-| Weakened SQL | Failed tests (of 245) |
+| Weakened SQL | Failed tests (of 273) |
 |---|---|
 | `set_config` granted to everyone | 3 |
 | Gateway login inherits the agent roles | 1 |
@@ -114,7 +114,8 @@ from a hosted model is recorded here.
 ## Design decisions
 
 - **The database is the boundary, the SQL guard is a second layer.** The guard uses a function allowlist: a first
-  denylist let catalog-reading functions through ([docs/decisions.md](docs/decisions.md)).
+  denylist let catalog-reading functions through, and a first allowlist missed calls written without parentheses, such
+  as `(x).f` ([docs/decisions.md](docs/decisions.md)).
 - **Role switch inside a read-only transaction**, with a server-side cursor so only one statement runs.
 - **The gateway runs the query**, so the agent never holds a credential.
 - The cost of the strict guard: a correct query with a comment or an unusual function is rejected and rewritten.
@@ -125,5 +126,6 @@ from a hosted model is recorded here.
   separate service with asymmetric tokens (the demo uses a shared secret).
 - The guard is the only protection for catalog metadata: without it, a role can read table and column names and
   comments, though not hidden values or other people's rows.
-- Timeout and size caps limit what is returned, not the memory the database uses.
+- Timeout and size caps limit what is returned, not the memory used. Nested `concat` or `||` can still build a very
+  large value, which the database creates and the gateway reads before the size cap rejects it.
 - The eval is 15 cases, one model, one run. It says little about other models.

@@ -51,8 +51,8 @@ sequenceDiagram
 | `INHERIT FALSE` | The gateway login that reads data without a role switch | generated SQL |
 | Read-only transaction | Writes | `gateway.py` |
 | Server-side cursor | A second statement, such as `RESET ROLE` | `gateway.py` |
-| Static guard | Other statements, other schemas, functions that are not on the allowlist, catalog type casts | `sql_guard.py` |
-| Timeout, row cap and size cap | A query that runs too long or returns too much | `gateway.py` |
+| Static guard | Other statements, other schemas, functions that are not on the allowlist (also written as `(x).f`), catalog type casts | `sql_guard.py` |
+| Timeout for the whole query, row cap and size cap | A query that runs too long or returns too much | `gateway.py` |
 
 The guard is not the boundary for rows and columns. The tests in `tests/test_attacks.py` skip it.
 
@@ -82,7 +82,7 @@ PostgreSQL lists in `information_schema.columns` only the columns that the curre
 - The demo runs the agent and the gateway in one process. In production, run the gateway as a separate service.
 - The demo uses a shared secret (HS256). Use asymmetric tokens in production.
 - If the guard has a bug, an agent role can read PostgreSQL catalogs: table names, role names, comments and approximate table sizes. It cannot read other rows or hidden columns. Do not put secrets in a description.
-- The size cap limits what the gateway returns. It does not limit the memory that the database uses.
+- The size cap limits what the gateway returns. It does not limit the memory that the database uses, or the size of one value that the gateway reads before it rejects it.
 - The demo sends query results to the model provider. Use synthetic data only.
 - The migration adds tables. It does not change or remove existing columns.
 

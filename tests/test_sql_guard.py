@@ -56,19 +56,19 @@ ACCEPTED = [
 
 
 @pytest.mark.parametrize("sql", REJECTED)
-def test_rejected(sql):
+def test_rejected(sql, functions):
     with pytest.raises(GuardError):
-        check(sql, TABLES, "analytics")
+        check(sql, TABLES, "analytics", functions)
 
 
 @pytest.mark.parametrize("sql", ACCEPTED)
-def test_accepted(sql):
-    check(sql, TABLES, "analytics")
+def test_accepted(sql, functions):
+    check(sql, TABLES, "analytics", functions)
 
 
-def test_message_lists_the_tables():
+def test_message_lists_the_tables(functions):
     with pytest.raises(GuardError, match="members, transactions"):
-        check("SELECT * FROM secrets", TABLES, "analytics")
+        check("SELECT * FROM secrets", TABLES, "analytics", functions)
 
 
 # Found by probing the released guard: each of these passed the function denylist.
@@ -94,13 +94,14 @@ LEAKS = [
     "SELECT $$x$$",
     "SELECT '{pg_roles}'::_regclass",
     "SELECT '{pg_roles}'::regclass[]",
+    "SELECT replace('aaaaaaaaaa', 'a', 'aaaaaaaaaa')",
 ]
 
 
 @pytest.mark.parametrize("sql", LEAKS)
-def test_known_leaks_are_rejected(sql):
+def test_known_leaks_are_rejected(sql, functions):
     with pytest.raises(GuardError):
-        check(sql, TABLES, "analytics")
+        check(sql, TABLES, "analytics", functions)
 
 
 @pytest.mark.parametrize("sql", [
@@ -113,5 +114,5 @@ def test_known_leaks_are_rejected(sql):
     "SELECT sum(amount) / nullif(count(*), 0) FROM transactions "
     "WHERE created_at >= date_trunc('month', CAST('2026-03-15' AS date)) - interval '1 month'",
 ])
-def test_usual_analytics_sql_is_accepted(sql):
-    check(sql, TABLES, "analytics")
+def test_usual_analytics_sql_is_accepted(sql, functions):
+    check(sql, TABLES, "analytics", functions)

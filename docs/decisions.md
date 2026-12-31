@@ -53,7 +53,7 @@ This file records the design choices and why they were made.
 
 ## Mutation check
 
-A passing attack test shows little unless it can fail. So we made the generated SQL weaker, one change at a time, and ran the tests again. Last run: 2026-12-30, 245 tests.
+A passing attack test shows little unless it can fail. So we made the generated SQL weaker, one change at a time, and ran the tests again. Last run: 2026-12-31, 273 tests. The counts do not include the two tests that compare the committed SQL with the generator, which fail for every change.
 
 | Change to the generated SQL | Failed tests | Examples of failed tests |
 |---|---|---|
@@ -61,7 +61,7 @@ A passing attack test shows little unless it can fail. So we made the generated 
 | `GRANT ... WITH INHERIT TRUE` | 1 | `test_gateway_login_reads_nothing_after_reset_role` |
 | Team and self policies return every row of the organization | 5 | `test_row_scope` |
 | Row-level security disabled | 14 | `test_row_scope`, `test_organizations_are_isolated`, `test_an_error_cannot_reveal_rows_of_another_organization` |
-| Every column granted to every role (not counting the drift test) | 12 | `test_hidden_columns`, `test_employee_schema` |
+| Every column granted to every role | 12 | `test_hidden_columns`, `test_employee_schema` |
 
 With the correct SQL again, all tests passed.
 
@@ -101,6 +101,24 @@ Changes:
 - The gateway stops a result at 20,000 characters.
 
 The cost: a correct query with an unusual function or a comment gets an error. The model reads the error and writes the query again.
+
+## Calls without parentheses
+
+The first allowlist checked only names before `(`. PostgreSQL also runs a function of one argument as `(x).f`, `t.f` or `(row).f` when there is no column `f`. These queries got through:
+
+| Query | Result before the change |
+|---|---|
+| `SELECT ('pg_catalog.pg_authid'::text).to_regclass` | the name of a catalog table |
+| `SELECT (x.q).ts_stat FROM (SELECT '<sql>' AS q) x` | role names and column descriptions, from SQL inside a text |
+| `SELECT ('app.scope'::text).current_setting` | a session setting |
+| `SELECT (0.4).pg_sleep FROM transactions` | a query that ran for 20 seconds, past the 5 second timeout |
+
+Changes:
+
+- The guard checks the word after every dot. It must be `*` or a name, and it must not be the name of a database function, unless that function is on the allowlist. The gateway reads the function names from `pg_proc`, so the list is complete for the server it runs on.
+- The cost: a column or alias with the name of a function, such as `name` or `text`, cannot have a prefix.
+- `statement_timeout` starts again at each fetch from a cursor, so it was a limit for each row. The gateway now sets the timeout of each statement to the time left of one deadline.
+- `replace` is off the allowlist: nested calls built values of about 100 MB from a short query. `concat`, `||` and recursive queries can still build large values. The size cap rejects them only after the database has built them and the gateway has read them.
 
 ## Semantic metrics
 

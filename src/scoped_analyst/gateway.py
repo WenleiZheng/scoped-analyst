@@ -7,6 +7,7 @@ filters the rows and columns.
 
 import json
 import math
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -33,6 +34,12 @@ WHERE c.table_schema = %s
 ORDER BY c.table_name, c.ordinal_position
 """
 
+
+# PostgreSQL can call each of these as (x).name, so the guard needs the names.
+FUNCTION_QUERY = "SELECT DISTINCT proname FROM pg_catalog.pg_proc WHERE pronargs > 0"
+
+
+TIMEOUT_MESSAGE = "The query took too long. Aggregate or filter more."
 
 # What each row scope means. The agent needs this to read an empty result correctly.
 ROW_NOTES = {
@@ -127,7 +134,7 @@ def _translate(error: psycopg.Error) -> GatewayError:
     message = error.diag.message_primary or "database error"
     state = error.sqlstate or ""
     if isinstance(error, psycopg.errors.QueryCanceled):
-        return GatewayError("TIMEOUT", "The query took too long. Aggregate or filter more.")
+        return GatewayError("TIMEOUT", TIMEOUT_MESSAGE)
     if isinstance(
         error, (psycopg.errors.InsufficientPrivilege, psycopg.errors.ReadOnlySqlTransaction)
     ):
@@ -235,14 +242,30 @@ class Gateway:
             scope,
         )
 
+    def _limit_time(self, conn: psycopg.Connection, deadline: float) -> None:
+        """Set the timeout of the next statement to the time that is left."""
+        if not self._timeout_ms:  # 0 means no limit, as in PostgreSQL.
+            return
+        left = int((deadline - time.monotonic()) * 1000)
+        if left <= 0:
+            raise GatewayError("TIMEOUT", TIMEOUT_MESSAGE)
+        conn.execute(pgsql.SQL("SET LOCAL statement_timeout = {}").format(pgsql.Literal(left)))
+
     def _run(self, conn: psycopg.Connection, sql: str) -> QueryResult:
         # A server-side cursor sends one statement only, and reads only the rows we ask for.
         rows: list[list] = []
         size, truncated = 0, False
+        # statement_timeout starts again at each fetch. So each statement gets only the
+        # time that is left of one deadline for the whole query.
+        deadline = time.monotonic() + self._timeout_ms / 1000
         with conn.cursor(name="agent_query") as cursor:
+            self._limit_time(conn, deadline)
             cursor.execute(sql)
             columns = [column.name for column in cursor.description]
-            while (row := cursor.fetchone()) is not None:
+            while True:
+                self._limit_time(conn, deadline)
+                if (row := cursor.fetchone()) is None:
+                    break
                 values = [_json_safe(value) for value in row]
                 size += len(json.dumps(values))
                 if len(rows) == self._max_rows or size > self._max_chars:
@@ -267,8 +290,9 @@ class Gateway:
         with self._session(token) as conn:
             # Resolve again. Do not trust a schema that comes from the caller.
             access = self._access(conn, role.scope)
+            functions = frozenset(name for (name,) in conn.execute(FUNCTION_QUERY))
             try:
-                check(sql, access.table_names, SCHEMA)
+                check(sql, access.table_names, SCHEMA, functions)
             except GuardError as error:
                 raise GatewayError(error.code, error.message) from error
             return self._run(conn, sql)

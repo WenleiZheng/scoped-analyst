@@ -8,7 +8,7 @@ import re
 
 import sqlglot
 from sqlglot import exp
-from sqlglot.tokens import TokenType
+from sqlglot.tokens import Token, TokenType
 
 QUERY_ROOTS = (exp.Select, exp.Union, exp.Intersect, exp.Except)
 FORBIDDEN_NODES = (
@@ -21,7 +21,7 @@ ALLOWED_FUNCTIONS = frozenset("""
     abs age array_agg avg bool_and bool_or cast ceil ceiling coalesce concat count date
     date_part date_trunc dense_rank extract first_value floor greatest lag last_value lead
     least left length lower make_date max min mod mode now nullif ntile percentile_cont
-    percentile_disc position power rank replace right round row_number sign split_part
+    percentile_disc position power rank right round row_number sign split_part
     sqrt stddev string_agg substr substring sum to_char to_date trim trunc upper variance
     width_bucket
 """.split())
@@ -74,7 +74,33 @@ def _visible_ctes(node: exp.Expression) -> set[str]:
     return names
 
 
-def _check_text(sql: str) -> None:
+def _is_name(token: Token) -> bool:
+    return token.token_type is TokenType.IDENTIFIER or (
+        token.token_type is not TokenType.STRING and WORD.fullmatch(token.text) is not None
+    )
+
+
+def _check_after_dot(token: Token | None, functions: frozenset[str]) -> None:
+    """Check the word after a dot.
+
+    PostgreSQL runs a function of one argument also without parentheses: (x).f, t.f and
+    (row).f all mean f(x) when there is no column f. So no word after a dot may be the
+    name of a function, except an allowed one.
+    """
+    if token is not None and token.token_type is TokenType.STAR:
+        return
+    if token is None or not _is_name(token):
+        raise GuardError("INVALID_QUERY", "Write a column name or * after a dot.")
+    name = token.text if token.token_type is TokenType.IDENTIFIER else token.text.lower()
+    if name in functions and name not in ALLOWED_FUNCTIONS:
+        raise GuardError(
+            "PERMISSION_DENIED",
+            f"Do not write {name} after a dot: PostgreSQL can read it as a function call. "
+            "Write the column without a prefix, or use another name.",
+        )
+
+
+def _check_text(sql: str, functions: frozenset[str]) -> None:
     """Check function names and types in the text that PostgreSQL will run.
 
     This reads tokens, not the parse tree, so it does not depend on how the parser
@@ -95,11 +121,14 @@ def _check_text(sql: str) -> None:
                 raise GuardError("PERMISSION_DENIED", f"The type {word} is not allowed.")
             if word == "uescape":
                 raise GuardError("INVALID_QUERY", "UESCAPE is not allowed.")
+        if token.token_type is TokenType.DOT:
+            following = tokens[index + 1] if index + 1 < len(tokens) else None
+            _check_after_dot(following, functions)
         if token.token_type is not TokenType.L_PAREN or index == 0:
             continue
         name = tokens[index - 1]
         quoted = name.token_type is TokenType.IDENTIFIER
-        if name.token_type is TokenType.STRING or not (quoted or WORD.fullmatch(name.text)):
+        if not _is_name(name):
             continue  # An operator or a parenthesis, not a name.
         call = name.text if quoted else name.text.lower()
         qualified = index >= 2 and tokens[index - 2].token_type is TokenType.DOT
@@ -123,9 +152,14 @@ def _parse(sql: str) -> exp.Expression:
     return statements[0]
 
 
-def check(sql: str, allowed_tables: frozenset[str], schema: str) -> None:
-    """Raise GuardError if the SQL is not one plain query on the allowed tables."""
-    _check_text(sql)
+def check(
+    sql: str, allowed_tables: frozenset[str], schema: str, functions: frozenset[str]
+) -> None:
+    """Raise GuardError if the SQL is not one plain query on the allowed tables.
+
+    `functions` holds the names of all database functions that take an argument.
+    """
+    _check_text(sql, functions)
     tree = _parse(sql)
     if not isinstance(tree, QUERY_ROOTS):
         raise GuardError("INVALID_QUERY", "Only SELECT queries are allowed.")

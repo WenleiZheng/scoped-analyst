@@ -6,7 +6,7 @@ import psycopg
 import pytest
 from psycopg.conninfo import make_conninfo
 
-from scoped_analyst.gateway import Gateway
+from scoped_analyst.gateway import FUNCTION_QUERY, Gateway
 from scoped_analyst.generate import MIGRATION
 from scoped_analyst.manifest import load_project
 from scoped_analyst.migrate import migrate
@@ -49,6 +49,13 @@ def database() -> Database:
     migrate(admin_url, ROOT, gateway_url)
     seed(admin_url)
     return Database(admin_url, gateway_url)
+
+
+@pytest.fixture(scope="session")
+def functions(database) -> frozenset[str]:
+    """The function names that the gateway gives to the guard."""
+    with psycopg.connect(database.admin_url) as conn:
+        return frozenset(name for (name,) in conn.execute(FUNCTION_QUERY))
 
 
 SECRET = "test-secret-" + "x" * 32
