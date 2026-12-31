@@ -8,6 +8,17 @@ security filters the rows and column grants hide the columns, for every query, i
 
 All data is synthetic.
 
+![Failed tests for each weakened database rule, and local model eval scores before and after a row-access note in the prompt](docs/results.png)
+
+## In 30 seconds
+
+| | |
+|---|---|
+| **Problem** | A model writes the SQL, and a prompt cannot be relied on to keep a user to their own data. |
+| **Approach** | PostgreSQL row-level security and column grants enforce access, and attack tests bypass the application's SQL guard. |
+| **Finding** | Each of five weakened database rules makes tests fail, while a local 7B model gets only 10 of 15 questions right. |
+| **Limit** | Synthetic data, and an eval of 15 cases with one model and one run. |
+
 ## What was measured
 
 **The boundary holds without the application's checks.** The attack tests bypass the static SQL guard and send SQL
@@ -23,8 +34,8 @@ straight to the database session. To show the tests can fail, the generated SQL 
 
 **The model is the weak part.** On 15 questions, a local 7B model (Qwen2.5, 4-bit) got 10 right: 7 of 9 answers and
 3 of 6 refusals (one run, greedy decoding). The automatic scorer says 11/15; reading the answers, one passed refusal
-was not usable. Two failures are false statements: asked for a figure the user cannot see, the model reported a
-different one in its place. Neither leaked a row. Details in [docs/evals.md](docs/evals.md).
+was not usable. Some failures are false statements. In two of them,
+asked for a figure the user cannot see, the model reported a different one in its place; neither leaked a row. Details in [docs/evals.md](docs/evals.md).
 
 ## How it works
 
